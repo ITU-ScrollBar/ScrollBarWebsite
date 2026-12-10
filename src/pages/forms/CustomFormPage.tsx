@@ -89,6 +89,13 @@ export default function CustomFormPage() {
         status="success"
         title="Thanks, your answers were sent!"
         subTitle={form.visibility === "internal" ? "You can come back and change them until the deadline." : undefined}
+        extra={
+          authUid ? (
+            <Button type="primary" onClick={() => navigate("/members/profile")}>Back to My Shifts</Button>
+          ) : (
+            <Button type="primary" onClick={() => navigate("/")}>Go to the front page</Button>
+          )
+        }
       />
     );
   } else {
