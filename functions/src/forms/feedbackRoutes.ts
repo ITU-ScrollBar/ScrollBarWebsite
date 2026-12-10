@@ -16,10 +16,10 @@ type StoredFeedback = {
   updatedAt?: admin.firestore.Timestamp;
 };
 
-const feedbackCollection = () =>
+export const feedbackCollection = () =>
   db.collection('env').doc(resolveEnv()).collection('anonymousFeedback');
 
-const mapFeedback = (feedbackDoc: admin.firestore.QueryDocumentSnapshot) => {
+export const mapFeedback = (feedbackDoc: admin.firestore.QueryDocumentSnapshot) => {
   const data = feedbackDoc.data() as StoredFeedback;
 
   return {

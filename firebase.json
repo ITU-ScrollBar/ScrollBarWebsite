@@ -14,6 +14,15 @@
     ],
     "headers": [
       {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors 'self'"
+          }
+        ]
+      },
+      {
         "source": "/assets/**",
         "headers": [
           {
@@ -28,6 +37,13 @@
         "source": "/calendar/**",
         "function": {
           "functionId": "calendar",
+          "region": "europe-west1"
+        }
+      },
+      {
+        "regex": "^/(mcp(/.*)?|\\.well-known/oauth-[a-z-]+(/mcp)?)$",
+        "function": {
+          "functionId": "mcp",
           "region": "europe-west1"
         }
       },

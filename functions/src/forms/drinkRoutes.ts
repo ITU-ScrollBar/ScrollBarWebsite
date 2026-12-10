@@ -14,7 +14,7 @@ import {
 const db = admin.firestore();
 
 // The board page lists the newest drinks only, so a flood of submissions can't make it unusable.
-const listLimit = 500;
+export const listLimit = 500;
 
 // Best-effort throttle for the public POST. It is per function instance, which is enough to stop
 // a single script from filling the collection without adding App Check to a temporary feature.
@@ -51,7 +51,7 @@ type StoredDrinkSubmission = {
   createdAt?: admin.firestore.Timestamp;
 };
 
-const drinkCollection = () =>
+export const drinkCollection = () =>
   db.collection('env').doc(resolveEnv()).collection('drinkSubmissions');
 
 const parseSteps = (value: unknown): DrinkStep[] | null => {
@@ -71,7 +71,7 @@ const parseSteps = (value: unknown): DrinkStep[] | null => {
   return steps;
 };
 
-const mapDrinkSubmission = (drinkDoc: admin.firestore.QueryDocumentSnapshot) => {
+export const mapDrinkSubmission = (drinkDoc: admin.firestore.QueryDocumentSnapshot) => {
   const data = drinkDoc.data() as StoredDrinkSubmission;
 
   return {
