@@ -146,14 +146,15 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
       description: z.string().default(''),
       visibility: z.enum(['internal', 'external']),
       questions: z.array(z.object({
-        id: z.string().optional().describe('Unique, letters, digits, - or _. Generated when left out'),
+        id: z.string().regex(/^[\w-]{1,64}$/).optional().describe('Unique, letters, digits, - or _. Generated when left out'),
         label: z.string(),
-        type: z.enum(['short_text', 'long_text', 'single_choice', 'multiple_choice', 'rating', 'image']),
+        type: z.enum(['short_text', 'long_text', 'single_choice', 'multiple_choice', 'rating', 'image'])
+          .describe('image answers (photo uploads) work on internal forms only'),
         required: z.boolean().default(false),
         options: z.array(z.string()).optional().describe('Choice questions only'),
-        scaleMax: z.union([z.literal(5), z.literal(10)]).optional().describe('Rating questions only'),
+        scaleMax: z.union([z.literal(5), z.literal(10)]).optional().describe('Rating questions only: the scale runs 1 to this. Default 5'),
       })).min(1),
-      publishAt: z.string().describe('ISO date-time the form opens, for example now'),
+      publishAt: z.string().describe('ISO date-time the form opens, e.g. 2026-12-31T18:00:00Z. Use the current time to open it now'),
       deadline: z.string().describe('ISO date-time the form closes'),
       reminderDaysBefore: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
       maxResponses: z.number().int().default(0).describe('0 means no limit'),
@@ -167,7 +168,12 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
     // Same validation as the form builder's API, so the tool can't store a form the site can't show.
     const created = await createForm({
       ...input,
-      questions: input.questions.map((q, i) => ({ ...q, id: q.id ?? `q${i + 1}` })),
+      // The auto- prefix keeps generated ids clear of ids the caller picked.
+      questions: input.questions.map((q, i) => ({
+        ...q,
+        id: q.id ?? `auto-${i + 1}`,
+        scaleMax: q.type === 'rating' ? q.scaleMax ?? 5 : undefined,
+      })),
     }, access.uid);
     if (typeof created === 'string') {
       return { ...asResult(created), isError: true };

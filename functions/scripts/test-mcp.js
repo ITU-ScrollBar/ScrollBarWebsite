@@ -75,7 +75,7 @@ const db = admin.firestore();
   assert.ok(form.link.endsWith(`/forms/${form.id}`));
   res = await tool('create_custom_form', { title: 'Bad', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] });
   console.log('bad form', res.isError, res.content[0].text);
-  await db.collection(`env/dev/customForms/${form.id}/responses`).add({ answers: { q1: 'Yes', q2: 4 }, userRef: db.doc('users/other'), submittedAt: new Date() });
+  await db.collection(`env/dev/customForms/${form.id}/responses`).add({ answers: { 'auto-1': 'Yes', 'auto-2': 4 }, userRef: db.doc('users/other'), submittedAt: new Date() });
   console.log('list forms', (await tool('list_custom_forms', {})).content[0].text.slice(0, 200));
   console.log('responses', (await tool('get_custom_form_responses', { formId: form.id })).content[0].text);
   console.log('teams', (await tool('list_teams', {})).content[0].text.slice(0, 100));
