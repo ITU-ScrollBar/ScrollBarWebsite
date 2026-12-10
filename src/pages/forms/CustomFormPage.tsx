@@ -15,7 +15,7 @@ const renderField = (formId: string, question: CustomFormQuestion, disabled: boo
   switch (question.type) {
     case "rating": {
       const max = question.scaleMax ?? 5;
-      return <Slider min={1} max={max} marks={{ 1: "1", [max]: String(max) }} disabled={disabled} style={{ maxWidth: 400 }} />;
+      return <RatingInput max={max} disabled={disabled} />;
     }
     case "image":
       return <ImageAnswerInput formId={formId} questionId={question.id} disabled={disabled} />;
@@ -41,6 +41,14 @@ const renderField = (formId: string, question: CustomFormQuestion, disabled: boo
       return <Input maxLength={CUSTOM_FORM_LIMITS.answerMax} disabled={disabled} />;
   }
 };
+
+// The slider rests at 1 before anyone touches it, so say whether a rating has actually been picked.
+const RatingInput = ({ max, disabled, value, onChange }: { max: number; disabled: boolean; value?: number; onChange?: (v: number) => void }) => (
+  <div style={{ maxWidth: 400 }}>
+    <Slider min={1} max={max} marks={{ 1: "1", [max]: String(max) }} disabled={disabled} value={value ?? 1} onChange={onChange} />
+    <Text type={value ? undefined : "secondary"}>{value ? `Your rating: ${value} of ${max}` : "Not rated yet: drag or click the slider"}</Text>
+  </div>
+);
 
 /** Answer page for a board-built form. External forms work signed out; internal ones need a tender. */
 export default function CustomFormPage() {

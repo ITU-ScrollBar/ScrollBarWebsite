@@ -29,7 +29,8 @@ type StoredForm = CustomFormContent & {
 };
 
 const questionTypes = ['short_text', 'long_text', 'single_choice', 'multiple_choice', 'rating', 'image'];
-const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+// No HEIC: most browsers can't show it to the board.
+export const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const getBucket = () => admin.storage().bucket(resolveStorageBucketName());
 // Every image answer for a form lives under this folder, one subfolder per tender.
 const uploadFolder = (formId: string) => `customForms/${resolveEnv()}/${formId}/`;
@@ -450,7 +451,7 @@ router.post('/:id/uploads', async (req, res) => {
     const { questionId, contentType, size } = (req.body ?? {}) as Record<string, unknown>;
     const question = data.questions?.find((q) => q.id === questionId && q.type === 'image');
     if (!question) return res.status(400).send('That question does not take images');
-    if (!imageTypes.includes(contentType as string)) return res.status(400).send('Upload a JPG, PNG, WebP, GIF or HEIC image');
+    if (!imageTypes.includes(contentType as string)) return res.status(400).send('Upload a JPG, PNG, WebP or GIF image');
     if (typeof size !== 'number' || size <= 0 || size > LIMITS.imageMaxBytes) return res.status(400).send('Images can be at most 5 MB');
 
     // shortcut: uploads never followed by a submit stay in storage; clean them up if that ever adds up.
@@ -527,8 +528,11 @@ router.post('/:id/responses', async (req, res) => {
     const full = await db.runTransaction(async (tx) => {
       // Counted in the transaction so the last free spot can't be taken twice. Changing an answer is always allowed.
       if (data.maxResponses && !(await tx.get(responseRef)).exists) {
+        await tx.get(formRef);
         const count = (await tx.get(formRef.collection('responses').count())).data().count;
         if (count >= data.maxResponses) return true;
+        // Writing the form doc makes concurrent new answers conflict and retry, so the count stays exact.
+        tx.update(formRef, { lastAnsweredAt: FieldValue.serverTimestamp() });
       }
       tx.set(responseRef, {
         answers,

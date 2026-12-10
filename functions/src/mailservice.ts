@@ -722,6 +722,8 @@ export const sendCustomFormReminders = onSchedule(
             if (!claimed) continue;
 
             const answered = new Set((await formDoc.ref.collection('responses').select().get()).docs.map((d) => d.id));
+            // A full form refuses new answers, so there's nothing to remind anyone about.
+            if (form.maxResponses && answered.size >= form.maxResponses) continue;
             const users = await db.collection('users').get();
             const recipients = users.docs
                 .filter((u) => !answered.has(u.id) && u.data().active !== false && u.data().email)

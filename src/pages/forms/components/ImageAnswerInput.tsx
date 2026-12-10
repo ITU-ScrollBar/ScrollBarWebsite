@@ -20,6 +20,10 @@ export default function ImageAnswerInput({ formId, questionId, disabled, value, 
   const [fileName, setFileName] = useState<string | null>(null);
 
   const upload = async (file: File) => {
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      message.error("Pick a JPG, PNG, WebP or GIF image.");
+      return;
+    }
     if (file.size > CUSTOM_FORM_LIMITS.imageMaxBytes) {
       message.error("Images can be at most 5 MB.");
       return;
@@ -38,7 +42,7 @@ export default function ImageAnswerInput({ formId, questionId, disabled, value, 
   return (
     <Space wrap>
       <Upload
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/gif"
         showUploadList={false}
         disabled={disabled || uploading}
         beforeUpload={(file) => {

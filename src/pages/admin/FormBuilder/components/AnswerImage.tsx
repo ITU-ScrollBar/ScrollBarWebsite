@@ -9,13 +9,16 @@ export default function AnswerImage({ formId, path }: { formId: string; path: st
 
   useEffect(() => {
     let objectUrl: string | null = null;
+    let cancelled = false;
     fetchCustomFormImage(formId, path)
       .then((next) => {
+        if (cancelled) return URL.revokeObjectURL(next);
         objectUrl = next;
         setUrl(next);
       })
-      .catch(() => setFailed(true));
+      .catch(() => !cancelled && setFailed(true));
     return () => {
+      cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [formId, path]);
