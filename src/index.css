@@ -148,3 +148,7 @@ button:focus-visible {
   font-size: inherit;
   line-height: inherit;
 }
+
+.forms-badge .ant-badge-count {
+  box-shadow: none;
+}
