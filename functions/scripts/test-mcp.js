@@ -13,6 +13,10 @@ const admin = require(F + '/node_modules/firebase-admin');
 admin.initializeApp({ projectId: 'demo-mcp' });
 const app = require(F + '/lib/mcp').default;
 const db = admin.firestore();
+const { semesterKey } = require(F + '/lib/types/types-file');
+assert.equal(semesterKey(new Date('2026-07-31T21:30:00Z')), '2026-spring'); // 23:30 Danish time
+assert.equal(semesterKey(new Date('2026-07-31T22:30:00Z')), '2026-autumn'); // 00:30 on 1 August
+assert.equal(semesterKey(new Date('2026-12-31T23:30:00Z')), '2027-spring');
 (async () => {
   const server = app.listen(0); const base = `http://127.0.0.1:${server.address().port}`;
   const H = { 'x-forwarded-host': 'scrollbar.test' };
@@ -33,7 +37,7 @@ const db = admin.firestore();
   await db.doc('env/dev/events/evGone').set({ title: 'Cancelled', start: soon, end: soon, deleted: true });
   await db.doc('env/dev/shifts/s3').set({ title: 'Ghost', eventId: 'evGone', start: soon, end: soon });
   await db.doc('env/dev/engagements/e3').set({ shiftId: 's3', userId: 'other', type: 'tender', shiftEnd: soon, upForGrabs: false });
-  await db.doc('users/other').update({ 'archivedShiftStats.dev': { count: 5 } });
+  await db.doc('users/other').update({ 'archivedShiftStats.dev': { count: 5, semesters: { '2025-autumn': 2 } } });
 
   let r = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: '{}' });
   assert.equal(r.status, 401); console.log('401 header:', r.headers.get('www-authenticate'));
@@ -76,6 +80,7 @@ const db = admin.firestore();
   assert.equal(member.profileShiftCount, 8); // 3 live engagements + 5 archived, like the profile
   assert.equal(member.pastShiftCount, 5); assert.equal(member.upcomingShiftCount, 0); // ev1 has shiftsPublished unset = draft
   assert.deepEqual(member.shifts.map(x => x.id).sort(), ['s1', 's2']);
+  assert.deepEqual(member.archivedShiftsBySemester, { '2025-autumn': 2 });
   for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['create_custom_form', { title: 'T', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] }], ['list_events', { from: 'nope' }]]) {
     console.log(name, JSON.stringify((await call('tools/call', { name, arguments: args })).result).slice(0, 400));
   }

@@ -12,13 +12,12 @@ import {
   QueryDocumentSnapshot,
   DocumentData,
   Unsubscribe,
-  limit,
   getDocs,
   getCountFromServer,
   getDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { Engagement } from '../../types/types-file'; // Define your Engagement type separately
+import { Engagement, semesterKey } from '../../types/types-file'; // Define your Engagement type separately
 import { db } from '../index';
 import { streamWhereIn } from './streamWhereIn';
 
@@ -62,37 +61,63 @@ export const streamEngagementsForShifts = (
   return streamWhereIn(engagementsRef, 'shiftId', shiftIds, onNext, onError);
 };
 
+export type ProfileShiftStats = {
+  firstShift: Date;
+  shiftCount: number;
+  // [semesterKey, count], newest first.
+  semesters: [string, number][];
+  // Shifts deleted before archiving counted per semester.
+  earlier: number;
+};
+
+// "2026-autumn" sorts after "2026-spring" because autumn is the later half of the year.
+const semesterOrder = (key: string) => key.replace('spring', '1').replace('autumn', '2');
+
 /**
  * Lifetime shift stats for a user: live engagements plus the ones data retention has deleted,
- * which are kept as totals on users/{uid}.archivedShiftStats.{env}.
+ * which are kept on users/{uid}.archivedShiftStats.{env}.
  */
-export const getUserEngagementsData = async (
-  uid: string
-): Promise<{ firstShift: Date, shiftCount: number } | null> => {
+export const getUserEngagementsData = async (uid: string): Promise<ProfileShiftStats | null> => {
   const engagementsRef = collection(doc(collection(db, 'env'), env), 'engagements');
-  const firstShiftQuery = query(engagementsRef, where('userId', '==', uid), orderBy('shiftEnd', 'asc'), limit(1));
-  const shiftCountQuery = query(engagementsRef, where('userId', '==', uid));
-  const [joinYear, count, userDoc] = await Promise.all([
-    getDocs(firstShiftQuery),
-    getCountFromServer(shiftCountQuery),
+  const [engagements, userDoc] = await Promise.all([
+    getDocs(query(engagementsRef, where('userId', '==', uid))),
     getDoc(doc(db, 'users', uid)),
   ]);
 
   const archived = userDoc.get(`archivedShiftStats.${env}`);
   const archivedCount = typeof archived?.count === 'number' ? archived.count : 0;
   const archivedFirstShift = archived?.firstShiftEnd instanceof Timestamp ? archived.firstShiftEnd.toDate() : null;
-  const liveFirstShift = joinYear.empty ? null : joinYear.docs[0].data().shiftEnd.toDate();
 
-  const shiftCount = count.data().count + archivedCount;
-  const firstShift = [archivedFirstShift, liveFirstShift]
+  const semesters: Record<string, number> = {};
+  for (const [key, count] of Object.entries(archived?.semesters ?? {})) {
+    if (typeof count === 'number') semesters[key] = count;
+  }
+  const earlier = Math.max(0, archivedCount - Object.values(semesters).reduce((sum, n) => sum + n, 0));
+
+  const liveShiftEnds = engagements.docs
+    .map((engagement) => engagement.get('shiftEnd'))
+    .filter((value): value is Timestamp => value instanceof Timestamp)
+    .map((value) => value.toDate());
+  liveShiftEnds.forEach((end) => {
+    const key = semesterKey(end);
+    semesters[key] = (semesters[key] ?? 0) + 1;
+  });
+
+  const shiftCount = engagements.size + archivedCount;
+  const firstShift = [archivedFirstShift, ...liveShiftEnds]
     .filter((date): date is Date => date !== null)
     .sort((a, b) => a.getTime() - b.getTime())[0];
 
   if (!shiftCount) {
     return null;
   }
-  // Archived stats may lack a first shift if its date was unreadable; still show the count.
-  return { firstShift: firstShift ?? new Date(), shiftCount };
+  return {
+    // Archived stats may lack a first shift if its date was unreadable; still show the count.
+    firstShift: firstShift ?? new Date(),
+    shiftCount,
+    semesters: Object.entries(semesters).sort(([a], [b]) => semesterOrder(b).localeCompare(semesterOrder(a))),
+    earlier,
+  };
 };
 
 /**

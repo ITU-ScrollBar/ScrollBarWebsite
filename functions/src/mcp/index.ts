@@ -89,7 +89,7 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
     return new Map(events.filter((e) => e.exists && e.get('deleted') !== true)
       .map((e) => [e.id, { eventTitle: e.get('title') as string, shiftsPublished: e.get('shiftsPublished') === true }]));
   };
-  const retentionNote = 'The site deletes shifts that ended more than 6 months ago; older shifts only survive as a count (see get_member_shifts).';
+  const retentionNote = 'The site deletes shifts that ended more than 12 months ago; older shifts only survive as counts per member, per semester (see get_member_shifts).';
 
   server.registerTool('list_shifts', {
     description: `List shifts starting within a date range, with their event and the anchors and tenders on each. ${retentionNote} To see one member's shifts, use get_member_shifts.`,
@@ -147,6 +147,9 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
       pastShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) < now).length + archivedCount,
       upcomingShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) >= now).length,
       archivedShiftCount: archivedCount,
+      // Archived shifts per semester ("2026-spring" is January to July, "2026-autumn" August to December).
+      // Shifts archived before semesters were tracked are only in archivedShiftCount.
+      archivedShiftsBySemester: archived?.semesters ?? {},
       // The profile page's number: every engagement, upcoming, draft and cancelled-event ones included.
       profileShiftCount: engagements.size + archivedCount,
       shifts: list,

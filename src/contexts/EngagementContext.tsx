@@ -5,6 +5,7 @@ import useEngagements from "../hooks/useEngagements";
 import { useRequestStream, useStreamRequest } from "../hooks/useStreamRequest";
 import { Engagement, EngagementState } from "../types/types-file";
 import { DocumentData } from "firebase/firestore";
+import { ProfileShiftStats } from "../firebase/api/engagements";
 
 // Define the context type
 export interface EngagementContextType {
@@ -13,7 +14,7 @@ export interface EngagementContextType {
   removeEngagement: (engagement: Engagement) => Promise<void>;
   takeShift: (id: string, userId: string) => Promise<void>;
   setUpForGrabs: (id: string, status: boolean) => Promise<void>;
-  getProfileData: (uid: string) => Promise<{ firstShift: Date; shiftCount: number } | null>;
+  getProfileData: (uid: string) => Promise<ProfileShiftStats | null>;
   requestStream: () => void;
 }
 
