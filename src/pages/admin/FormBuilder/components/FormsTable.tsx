@@ -15,6 +15,7 @@ const formStatus = (form: CustomForm) => {
   const now = new Date();
   if (now < form.publishAt) return <Tag color="blue">Scheduled</Tag>;
   if (now >= form.deadline) return <Tag>Closed</Tag>;
+  if (form.isFull) return <Tag color="orange">Full</Tag>;
   return <Tag color="green">Open</Tag>;
 };
 
@@ -57,7 +58,8 @@ export default function FormsTable({ forms, loading, onEdit, onShowResponses, on
       render: (_, form) => (
         <Space wrap>
           <Button size="small" onClick={() => onShowResponses(form)}>
-            Responses ({form.responseCount ?? 0})
+            Responses ({form.responseCount ?? 0}
+            {form.maxResponses ? ` / ${form.maxResponses}` : ""})
           </Button>
           <Button size="small" onClick={() => onEdit(form)}>
             Edit
@@ -65,7 +67,7 @@ export default function FormsTable({ forms, loading, onEdit, onShowResponses, on
           <Button size="small" onClick={() => copyLink(form)}>
             Copy link
           </Button>
-          <Popconfirm title="Delete this form and hide its responses?" onConfirm={() => onDelete(form)}>
+          <Popconfirm title="Delete this form, all its answers and uploaded images? This can't be undone." onConfirm={() => onDelete(form)}>
             <Button size="small" danger>
               Delete
             </Button>

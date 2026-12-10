@@ -1,7 +1,7 @@
 import { ReactNode, Suspense } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { MenuProps } from 'antd';
-import { ConfigProvider, Menu } from "antd";
+import { Badge, ConfigProvider, Menu } from "antd";
 import logo from '../../assets/images/logo.png';
 import { useAuth } from "../../contexts/AuthContext";
 import { MenuOutlined } from '@ant-design/icons'
@@ -12,6 +12,7 @@ import { Role } from "../../types/types-file";
 import useSettings from "../../hooks/useSettings";
 import { useShiftPlanningContext } from "../../contexts/ShiftPlanningContext";
 import { filterOpenPeriodsForUser } from "../../firebase/api/shiftPlanning";
+import { useUnansweredFormCount } from "../../hooks/useUnansweredFormCount";
 
 interface TenderMenuProps {
   children?: ReactNode;
@@ -28,6 +29,7 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
   const { isMobile } = useWindowSize();
   const getHelpLabel = settingsState.settings.getHelpTitle || "Get help";
   const isNewbie = currentUser?.roles?.includes(Role.NEWBIE) ?? false;
+  const unansweredForms = useUnansweredFormCount(Boolean(currentUser));
   const hasAccessibleOpenPeriod = filterOpenPeriodsForUser(periodState.periods, isNewbie).length > 0;
 
   const items: MenuItem[] = [
@@ -48,7 +50,12 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
       key: 'tenders/gethelp',
     },
     {
-      label: 'Forms',
+      label: unansweredForms ? (
+        // forms-badge (index.css) keeps the menu's text colour, which Badge would override.
+        <Badge count={unansweredForms} size="small" offset={[12, 10]} title={`${unansweredForms} form(s) to answer`} rootClassName="forms-badge">
+          <span>Forms</span>
+        </Badge>
+      ) : 'Forms',
       key: 'tenders/forms',
     }
   ];

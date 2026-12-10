@@ -142,3 +142,9 @@ button:focus-visible {
   transform: translateY(0);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.14);
 }
+
+.forms-badge {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}

@@ -7,18 +7,22 @@ export const questionTypeLabels: Record<CustomFormQuestionType, string> = {
   long_text: "Paragraph",
   single_choice: "Single choice",
   multiple_choice: "Checkboxes",
+  rating: "Rating (slider)",
+  image: "Image upload",
 };
 
 type QuestionEditorProps = {
   question: CustomFormQuestion;
   index: number;
   count: number;
+  // Image answers need a signed-in tender, so external forms can't use them.
+  allowImage: boolean;
   onChange: (question: CustomFormQuestion) => void;
   onMove: (offset: -1 | 1) => void;
   onRemove: () => void;
 };
 
-export default function QuestionEditor({ question, index, count, onChange, onMove, onRemove }: QuestionEditorProps) {
+export default function QuestionEditor({ question, index, count, allowImage, onChange, onMove, onRemove }: QuestionEditorProps) {
   const isChoice = question.type === "single_choice" || question.type === "multiple_choice";
 
   return (
@@ -44,9 +48,27 @@ export default function QuestionEditor({ question, index, count, onChange, onMov
           <Select<CustomFormQuestionType>
             style={{ width: 170 }}
             value={question.type}
-            options={Object.entries(questionTypeLabels).map(([value, label]) => ({ value, label }))}
-            onChange={(type) => onChange({ ...question, type, options: question.options ?? [] })}
+            status={question.type === "image" && !allowImage ? "error" : undefined}
+            options={Object.entries(questionTypeLabels).map(([value, label]) => ({
+              value,
+              label,
+              disabled: value === "image" && !allowImage,
+            }))}
+            onChange={(type) =>
+              onChange({ ...question, type, options: question.options ?? [], scaleMax: question.scaleMax ?? 5 })
+            }
           />
+          {question.type === "rating" && (
+            <Select<5 | 10>
+              style={{ width: 110 }}
+              value={question.scaleMax ?? 5}
+              onChange={(scaleMax) => onChange({ ...question, scaleMax })}
+              options={[
+                { value: 5, label: "1 to 5" },
+                { value: 10, label: "1 to 10" },
+              ]}
+            />
+          )}
           <Space>
             <Switch size="small" checked={question.required} onChange={(required) => onChange({ ...question, required })} />
             <Typography.Text>Required</Typography.Text>

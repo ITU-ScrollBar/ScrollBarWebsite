@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import { listCustomFormResponses } from "../../../../firebase/api/customForms";
 import { CustomForm, CustomFormResponse } from "../../../../types/types-file";
 import { useWindowSize } from "../../../../hooks/useWindowSize";
+import AnswerImage from "./AnswerImage";
 
 type ResponsesDrawerProps = {
   form: CustomForm;
@@ -39,6 +40,12 @@ export default function ResponsesDrawer({ form, onClose }: ResponsesDrawerProps)
       width: 220,
       render: (_: unknown, response: CustomFormResponse) => {
         const answer = response.answers[question.id];
+        if (question.type === "image" && typeof answer === "string") {
+          return <AnswerImage formId={form.id} path={answer} />;
+        }
+        if (question.type === "rating" && typeof answer === "number") {
+          return `${answer} / ${question.scaleMax ?? 5}`;
+        }
         return (
           <Typography.Text style={{ whiteSpace: "pre-wrap" }}>
             {Array.isArray(answer) ? answer.join(", ") : answer ?? ""}
