@@ -22,7 +22,7 @@ const submitWindowMs = 10 * 60 * 1000;
 const submitLimitPerWindow = 15;
 const recentSubmits = new Map<string, number[]>();
 
-const isThrottled = (req: express.Request): boolean => {
+export const isThrottled = (req: express.Request): boolean => {
   const forwarded = req.headers['x-forwarded-for'];
   const clientIp =
     (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : '') || req.ip || 'unknown';

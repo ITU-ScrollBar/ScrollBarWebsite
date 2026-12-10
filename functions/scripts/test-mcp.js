@@ -58,7 +58,7 @@ const db = admin.firestore();
   };
   console.log('init', JSON.stringify(await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).slice(0, 150));
   console.log('tools', (await call('tools/list', {})).result.tools.map(t => t.name));
-  for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['list_events', { from: 'nope' }]]) {
+  for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['create_custom_form', { title: 'T', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] }], ['list_events', { from: 'nope' }]]) {
     console.log(name, JSON.stringify((await call('tools/call', { name, arguments: args })).result).slice(0, 400));
   }
   r = await fetch(`${base}/mcp/token`, { method: 'POST', headers: { ...H, 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + Buffer.from(`${client.client_id}:${client.client_secret}`).toString('base64') }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }) });
@@ -67,6 +67,18 @@ const db = admin.firestore();
   r = await tok({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }); console.log('refresh reuse', r.status);
   await db.doc(`users/${user.uid}`).update({ roles: ['board'] , isAdmin: false});
   console.log('board feedback', JSON.stringify((await call('tools/call', { name: 'list_form_responses', arguments: { form: 'feedback' } }, t2.access_token)).result).slice(0, 200));
+  const tool = async (name, args) => (await call('tools/call', { name, arguments: args }, t2.access_token)).result;
+  const now = Date.now();
+  let res = await tool('create_custom_form', { title: 'Xmas party', visibility: 'internal', publishAt: new Date(now).toISOString(), deadline: new Date(now + 7 * 864e5).toISOString(),
+    questions: [{ label: 'Coming?', type: 'single_choice', options: ['Yes', 'No'], required: true }, { label: 'How excited?', type: 'rating', scaleMax: 5 }] });
+  const form = JSON.parse(res.content[0].text); console.log('create form', form);
+  assert.ok(form.link.endsWith(`/forms/${form.id}`));
+  res = await tool('create_custom_form', { title: 'Bad', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] });
+  console.log('bad form', res.isError, res.content[0].text);
+  await db.collection(`env/dev/customForms/${form.id}/responses`).add({ answers: { 'auto-1': 'Yes', 'auto-2': 4 }, userRef: db.doc('users/other'), submittedAt: new Date() });
+  console.log('list forms', (await tool('list_custom_forms', {})).content[0].text.slice(0, 200));
+  console.log('responses', (await tool('get_custom_form_responses', { formId: form.id })).content[0].text);
+  console.log('teams', (await tool('list_teams', {})).content[0].text.slice(0, 100));
   await db.doc('env/dev/tickets/t1').set({ title: 'Tap broken', department: 'bar', status: 'open', createdAt: new Date() });
   const tcall = async (name, args) => (await call('tools/call', { name, arguments: args }, t2.access_token)).result;
   console.log('tickets', (await tcall('list_tickets', { status: 'open' })).content[0].text.slice(0, 120));
