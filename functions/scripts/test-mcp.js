@@ -39,6 +39,7 @@ const db = admin.firestore();
   const q = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256', state: 'st8' });
   r = await fetch(`${base}/mcp/authorize?${q}`, { headers: H, redirect: 'manual' });
   const loc = new URL(r.headers.get('location')); console.log('authorize ->', r.status, loc.href);
+  console.log('request info', await (await fetch(`${base}/mcp/request/${loc.searchParams.get('request')}`, { headers: H })).json());
   const idToken = (await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: user.email, password: 'secret123', returnSecureToken: true }) })).json()).idToken;
   r = await fetch(`${base}/mcp/approve`, { method: 'POST', headers: { ...H, 'content-type': 'application/json', authorization: `Bearer ${idToken}` }, body: JSON.stringify({ request: loc.searchParams.get('request') }) });
   const { redirect } = await r.json(); console.log('approve ->', redirect);
@@ -58,6 +59,8 @@ const db = admin.firestore();
   for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['list_events', { from: 'nope' }]]) {
     console.log(name, JSON.stringify((await call('tools/call', { name, arguments: args })).result).slice(0, 400));
   }
+  r = await fetch(`${base}/mcp/token`, { method: 'POST', headers: { ...H, 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + Buffer.from(`${client.client_id}:${client.client_secret}`).toString('base64') }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }) });
+  tokens = await r.json(); console.log('basic-auth refresh', r.status, !!tokens.access_token);
   r = await tok({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }); const t2 = await r.json(); console.log('refresh', r.status, !!t2.access_token);
   r = await tok({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }); console.log('refresh reuse', r.status);
   await db.doc(`users/${user.uid}`).update({ roles: ['board'] , isAdmin: false});

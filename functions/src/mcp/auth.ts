@@ -81,6 +81,16 @@ const issueTokens = async (uid: string, clientId: string, scopes: string[]): Pro
   };
 };
 
+// What the consent page shows. Read from the stored request, never the URL, so a crafted link can't
+// pass an attacker's client off as Claude: the redirect host shows where the approval really goes.
+export const describeAuthRequest = async (requestId: string) => {
+  const request = (await envCollection('mcpAuthRequests').doc(requestId).get()).data();
+  if (!request || request.expiresAt < Date.now()) {
+    return null;
+  }
+  return { client: (request.clientName as string | null) ?? 'An AI tool', redirectHost: new URL(request.redirectUri).host };
+};
+
 /**
  * Called by the site's /connect-ai page once a signed-in admin or board member clicks Allow.
  * Returns the client's redirect URL carrying a one-time code.
@@ -88,10 +98,10 @@ const issueTokens = async (uid: string, clientId: string, scopes: string[]): Pro
 export const approveAuthRequest = async (requestId: string, uid: string): Promise<string | null> => {
   const ref = envCollection('mcpAuthRequests').doc(requestId);
   const request = (await ref.get()).data();
-  if (!request || request.expiresAt < Date.now()) {
+  // The exists precondition stops two concurrent approvals from both minting a code.
+  if (!request || request.expiresAt < Date.now() || !(await ref.delete({ exists: true }).then(() => true, () => false))) {
     return null;
   }
-  await ref.delete();
 
   const code = newSecret();
   await grants().doc(hash(code)).set({
@@ -130,6 +140,7 @@ export const provider: OAuthServerProvider = {
     const ref = envCollection('mcpAuthRequests').doc();
     await ref.set({
       clientId: client.client_id,
+      clientName: client.client_name ?? null,
       redirectUri: params.redirectUri,
       codeChallenge: params.codeChallenge,
       state: params.state ?? null,
@@ -138,7 +149,6 @@ export const provider: OAuthServerProvider = {
     });
     const page = new URL('/connect-ai', publicOrigin(res.req));
     page.searchParams.set('request', ref.id);
-    page.searchParams.set('client', client.client_name ?? 'An AI tool');
     res.redirect(page.href);
   },
 

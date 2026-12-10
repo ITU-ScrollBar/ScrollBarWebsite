@@ -13,7 +13,12 @@ export const calendar = functions.https.onRequest({invoker: "public", region: "e
 // MCP server for admins' AI tools, served at /mcp through Hosting. Loaded lazily so the MCP SDK
 // does not slow down cold starts of every other function.
 export const mcp = functions.https.onRequest({invoker: "public", region: "europe-west1"}, async (req, res) => {
-  (await import('./mcp')).default(req as any, res as any);
+  try {
+    (await import('./mcp')).default(req as any, res as any);
+  } catch (error) {
+    console.error('MCP load error', error);
+    res.status(500).send('MCP server unavailable');
+  }
 });
 
 // Export mail service functions individually so the emulator can detect them.

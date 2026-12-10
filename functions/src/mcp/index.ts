@@ -13,7 +13,7 @@ import { authenticateRequest } from '../httpAuth';
 import { drinkCollection, listLimit, mapDrinkSubmission } from '../forms/drinkRoutes';
 import { feedbackCollection, mapFeedback } from '../forms/feedbackRoutes';
 import { lendingCollection, mapLendingRequest } from '../forms/lendingRoutes';
-import { approveAuthRequest, envCollection, getMcpAccess, McpAccess, provider, publicOrigin } from './auth';
+import { approveAuthRequest, describeAuthRequest, envCollection, getMcpAccess, McpAccess, provider, publicOrigin } from './auth';
 
 const db = admin.firestore();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -141,16 +141,52 @@ app.get('/.well-known/oauth-authorization-server', (req, res) => {
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
-    revocation_endpoint_auth_methods_supported: ['client_secret_post'],
+    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
+    revocation_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
   });
 });
+
+// The SDK only reads client credentials from the form body; RFC 6749 clients may send HTTP Basic instead.
+const basicClientAuth: express.RequestHandler = (req, _res, next) => {
+  const header = req.get('authorization');
+  if (header?.startsWith('Basic ')) {
+    const decoded = Buffer.from(header.slice(6), 'base64').toString();
+    const colon = decoded.indexOf(':');
+    if (colon < 0) {
+      next();
+      return;
+    }
+    req.body = {
+      ...req.body,
+      client_id: decodeURIComponent(decoded.slice(0, colon)),
+      client_secret: decodeURIComponent(decoded.slice(colon + 1)),
+    };
+  }
+  next();
+};
+app.use(['/mcp/token', '/mcp/revoke'], express.urlencoded({ extended: false }), basicClientAuth);
 
 app.use('/mcp/authorize', authorizationHandler({ provider, rateLimit }));
 app.use('/mcp/token', tokenHandler({ provider, rateLimit }));
 // Secrets never expire, so a connector keeps refreshing without a new sign-in.
 app.use('/mcp/register', clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, rateLimit }));
 app.use('/mcp/revoke', revocationHandler({ provider, rateLimit }));
+
+const isRequestId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9]{1,64}$/.test(value);
+
+app.get('/mcp/request/:id', async (req, res) => {
+  try {
+    const info = isRequestId(req.params.id) ? await describeAuthRequest(req.params.id) : null;
+    if (!info) {
+      res.status(404).send('This sign-in link has expired. Start connecting again from your AI tool.');
+      return;
+    }
+    res.json(info);
+  } catch (error) {
+    console.error('MCP request lookup error', error);
+    res.status(500).send('Unable to load the sign-in request');
+  }
+});
 
 app.post('/mcp/approve', express.json(), async (req, res) => {
   try {
@@ -163,9 +199,7 @@ app.post('/mcp/approve', express.json(), async (req, res) => {
       return;
     }
     const requestId = req.body?.request;
-    const redirect = typeof requestId === 'string' && /^[A-Za-z0-9]{1,64}$/.test(requestId)
-      ? await approveAuthRequest(requestId, uid)
-      : null;
+    const redirect = isRequestId(requestId) ? await approveAuthRequest(requestId, uid) : null;
     if (!redirect) {
       res.status(400).send('This sign-in link has expired. Start connecting again from your AI tool.');
       return;
