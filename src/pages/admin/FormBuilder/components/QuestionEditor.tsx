@@ -65,19 +65,21 @@ export default function QuestionEditor({ question, index, count, allowImage, onC
                 aria-label="Lowest rating"
                 precision={0}
                 min={-CUSTOM_FORM_LIMITS.ratingBound}
-                max={(question.scaleMax ?? 5) - 1}
+                max={CUSTOM_FORM_LIMITS.ratingBound}
                 value={question.scaleMin ?? 1}
-                onChange={(scaleMin) => onChange({ ...question, scaleMin: scaleMin ?? 1 })}
+                status={(question.scaleMin ?? 1) >= (question.scaleMax ?? 5) ? "error" : undefined}
+                onChange={(scaleMin) => scaleMin !== null && onChange({ ...question, scaleMin })}
               />
               <Typography.Text>to</Typography.Text>
               <InputNumber
                 style={{ width: 70 }}
                 aria-label="Highest rating"
                 precision={0}
-                min={(question.scaleMin ?? 1) + 1}
+                min={-CUSTOM_FORM_LIMITS.ratingBound}
                 max={CUSTOM_FORM_LIMITS.ratingBound}
                 value={question.scaleMax ?? 5}
-                onChange={(scaleMax) => onChange({ ...question, scaleMax: scaleMax ?? 5 })}
+                status={(question.scaleMin ?? 1) >= (question.scaleMax ?? 5) ? "error" : undefined}
+                onChange={(scaleMax) => scaleMax !== null && onChange({ ...question, scaleMax })}
               />
             </Space>
           )}
