@@ -86,7 +86,8 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
   const liveEvents = async (eventIds: string[]) => {
     const ids = [...new Set(eventIds.filter(Boolean))];
     const events = ids.length ? await db.getAll(...ids.map((id) => envCollection('events').doc(id))) : [];
-    return new Map(events.filter((e) => e.exists && e.get('deleted') !== true).map((e) => [e.id, e.get('title') as string]));
+    return new Map(events.filter((e) => e.exists && e.get('deleted') !== true)
+      .map((e) => [e.id, { eventTitle: e.get('title') as string, shiftsPublished: e.get('shiftsPublished') === true }]));
   };
   const retentionNote = 'The site deletes shifts that ended more than 6 months ago; older shifts only survive as a count (see get_member_shifts).';
 
@@ -108,7 +109,8 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
 
     return asResult(shifts.docs.filter((doc) => eventTitles.has(doc.get('eventId'))).map((doc) => ({
       ...toPlain(doc),
-      eventTitle: eventTitles.get(doc.get('eventId')),
+      // shiftsPublished false: a draft plan members can't see yet, still subject to change.
+      ...eventTitles.get(doc.get('eventId')),
       people: engagements
         .filter((e) => e.get('shiftId') === doc.id)
         .map((e) => ({ type: e.get('type'), userId: e.get('userId') ?? null,
@@ -117,7 +119,7 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
   });
 
   server.registerTool('get_member_shifts', {
-    description: `All shifts one member is on (past and upcoming), plus their lifetime shift count the way their profile page counts it. ${retentionNote} Get the userId from list_users.`,
+    description: `All shifts one member is on (past and upcoming), with counts of past (worked) and upcoming shifts. Shifts with shiftsPublished false are an unpublished draft plan, not yet real. ${retentionNote} Get the userId from list_users.`,
     inputSchema: { userId: z.string().regex(/^[A-Za-z0-9]{1,128}$/) },
     annotations: readOnly,
   }, async ({ userId }) => {
@@ -135,14 +137,18 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
     const list = engagements.docs
       .map((e) => ({ e, shift: shiftById.get(e.get('shiftId')) }))
       .filter(({ shift }) => shift && eventTitles.has(shift.get('eventId')))
-      .map(({ e, shift }) => ({ ...toPlain(shift!), eventTitle: eventTitles.get(shift!.get('eventId')),
+      .map(({ e, shift }) => ({ ...toPlain(shift!), ...eventTitles.get(shift!.get('eventId')),
         type: e.get('type'), upForGrabs: e.get('upForGrabs') === true }))
       .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const now = new Date().toISOString();
     return asResult({
       name: user.get('displayName') ?? null,
-      // Same total as the profile page: every live engagement plus the ones data retention archived.
-      totalShiftCount: engagements.size + archivedCount,
+      // Shifts actually worked: published past shifts listed here plus those data retention archived.
+      pastShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) < now).length + archivedCount,
+      upcomingShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) >= now).length,
       archivedShiftCount: archivedCount,
+      // The profile page's number: every engagement, upcoming, draft and cancelled-event ones included.
+      profileShiftCount: engagements.size + archivedCount,
       shifts: list,
     });
   });

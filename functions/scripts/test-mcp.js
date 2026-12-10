@@ -73,7 +73,8 @@ const db = admin.firestore();
   assert.equal(shiftsRes.find(x => x.id === 's2').people[0].name, 'Tim Tender');
   const member = JSON.parse((await call('tools/call', { name: 'get_member_shifts', arguments: { userId: 'other' } })).result.content[0].text);
   console.log('member shifts', JSON.stringify(member).slice(0, 200));
-  assert.equal(member.totalShiftCount, 8); // 3 live engagements + 5 archived, like the profile
+  assert.equal(member.profileShiftCount, 8); // 3 live engagements + 5 archived, like the profile
+  assert.equal(member.pastShiftCount, 5); assert.equal(member.upcomingShiftCount, 0); // ev1 has shiftsPublished unset = draft
   assert.deepEqual(member.shifts.map(x => x.id).sort(), ['s1', 's2']);
   for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['create_custom_form', { title: 'T', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] }], ['list_events', { from: 'nope' }]]) {
     console.log(name, JSON.stringify((await call('tools/call', { name, arguments: args })).result).slice(0, 400));
