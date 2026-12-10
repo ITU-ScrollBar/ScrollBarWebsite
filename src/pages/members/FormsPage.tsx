@@ -1,5 +1,6 @@
 import { Col, Layout, Row, Typography } from "antd";
 import FormChoiceCards from "./Forms/components/FormChoiceCards";
+import OpenCustomForms from "./Forms/components/OpenCustomForms";
 
 const { Content } = Layout;
 const { Title, Text } = Typography;
@@ -19,6 +20,7 @@ export default function FormsPage() {
               relevant team.
             </Text>
             <FormChoiceCards />
+            <OpenCustomForms />
           </Col>
         </Row>
       </Content>
