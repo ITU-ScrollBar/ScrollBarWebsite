@@ -262,6 +262,66 @@ app.post('/tickets', async (req, res) => {
   }
 });
 
+// Shared with the MCP connector. Developers ('it') only get IT tickets.
+export const listTicketsFor = async (access: 'all' | 'it') => {
+  const env = process.env.VITE_APP_ENV || 'dev';
+  const ticketsSnapshot = await db.collection('env').doc(env).collection('tickets').get();
+
+  const tickets = ticketsSnapshot.docs
+    .map((ticketDoc) => {
+      const data = ticketDoc.data() as {
+        title?: string;
+        description?: string;
+        imageUrls?: string[];
+        imagePaths?: string[];
+        department?: TicketDepartment;
+        requestType?: TicketRequestType;
+        impact?: TicketImpact;
+        status?: TicketStatus;
+        deleted?: boolean;
+        createdByRef?: admin.firestore.DocumentReference;
+        assigneeUid?: string;
+        linkedTicketIds?: string[];
+        createdAt?: admin.firestore.Timestamp;
+        updatedAt?: admin.firestore.Timestamp;
+      };
+
+      if (data.deleted === true) {
+        return null;
+      }
+
+      const department = data.department ?? TicketDepartment.IT;
+      if (access === 'it' && department !== TicketDepartment.IT) {
+        return null;
+      }
+
+      return {
+        id: ticketDoc.id,
+        title: data.title ?? '',
+        description: data.description ?? '',
+        imageUrls: data.imageUrls ?? [],
+        imagePaths: data.imagePaths ?? [],
+        department,
+        requestType: data.requestType ?? TicketRequestType.BROKEN,
+        impact: data.impact ?? TicketImpact.LOW,
+        status: data.status ?? 'open',
+        createdByUid: data.createdByRef?.id,
+        assigneeUid: data.assigneeUid,
+        linkedTicketIds: data.linkedTicketIds ?? [],
+        createdAtMs: data.createdAt?.toMillis(),
+        updatedAtMs: data.updatedAt?.toMillis(),
+      };
+    })
+    .filter((ticket) => ticket !== null)
+    .sort((a, b) => {
+      const aDate = a.updatedAtMs ?? a.createdAtMs ?? 0;
+      const bDate = b.updatedAtMs ?? b.createdAtMs ?? 0;
+      return bDate - aDate;
+    });
+
+  return tickets;
+};
+
 app.get('/tickets', async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
@@ -278,67 +338,40 @@ app.get('/tickets', async (req, res) => {
       return res.status(403).send('Insufficient permissions');
     }
 
-    const env = process.env.VITE_APP_ENV || 'dev';
-    const ticketsSnapshot = await db.collection('env').doc(env).collection('tickets').get();
-
-    const tickets = ticketsSnapshot.docs
-      .map((ticketDoc) => {
-        const data = ticketDoc.data() as {
-          title?: string;
-          description?: string;
-          imageUrls?: string[];
-          imagePaths?: string[];
-          department?: TicketDepartment;
-          requestType?: TicketRequestType;
-          impact?: TicketImpact;
-          status?: TicketStatus;
-          deleted?: boolean;
-          createdByRef?: admin.firestore.DocumentReference;
-          assigneeUid?: string;
-          linkedTicketIds?: string[];
-          createdAt?: admin.firestore.Timestamp;
-          updatedAt?: admin.firestore.Timestamp;
-        };
-
-        if (data.deleted === true) {
-          return null;
-        }
-
-        const department = data.department ?? TicketDepartment.IT;
-        if (access === 'it' && department !== TicketDepartment.IT) {
-          return null;
-        }
-
-        return {
-          id: ticketDoc.id,
-          title: data.title ?? '',
-          description: data.description ?? '',
-          imageUrls: data.imageUrls ?? [],
-          imagePaths: data.imagePaths ?? [],
-          department,
-          requestType: data.requestType ?? TicketRequestType.BROKEN,
-          impact: data.impact ?? TicketImpact.LOW,
-          status: data.status ?? 'open',
-          createdByUid: data.createdByRef?.id,
-          assigneeUid: data.assigneeUid,
-          linkedTicketIds: data.linkedTicketIds ?? [],
-          createdAtMs: data.createdAt?.toMillis(),
-          updatedAtMs: data.updatedAt?.toMillis(),
-        };
-      })
-      .filter((ticket) => ticket !== null)
-      .sort((a, b) => {
-        const aDate = a.updatedAtMs ?? a.createdAtMs ?? 0;
-        const bDate = b.updatedAtMs ?? b.createdAtMs ?? 0;
-        return bDate - aDate;
-      });
-
+    const tickets = await listTicketsFor(access);
     return res.status(200).json({ tickets });
   } catch (error) {
     console.error('Ticket list error', error);
     return res.status(500).send('Unable to list tickets');
   }
 });
+
+// Shared with the MCP connector. Checks the ticket exists so a typo can't create a blank ticket.
+export const updateTicketStatus = async (
+  ticketId: string,
+  status: TicketStatus,
+  access: 'all' | 'it'
+): Promise<'ok' | 'not_found' | 'forbidden'> => {
+  const env = process.env.VITE_APP_ENV || 'dev';
+  const ticketRef = db.collection('env').doc(env).collection('tickets').doc(ticketId);
+  const ticket = await ticketRef.get();
+  if (!ticket.exists || ticket.get('deleted') === true) {
+    return 'not_found';
+  }
+  if (access === 'it' && !(await isItTicket(ticketRef))) {
+    return 'forbidden';
+  }
+
+  // update() fails if the ticket was deleted meanwhile, instead of recreating it blank.
+  const fields = { status, ...(await resolvedAtFields(ticketRef, status)), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+  return ticketRef.update(fields).then(
+    () => 'ok' as const,
+    (error: { code?: number }) => {
+      if (error.code === 5) return 'not_found' as const; // gRPC NOT_FOUND
+      throw error;
+    }
+  );
+};
 
 app.patch('/tickets/:id/status', async (req, res) => {
   try {
@@ -366,21 +399,13 @@ app.patch('/tickets/:id/status', async (req, res) => {
       return res.status(400).send('status must be a valid value');
     }
 
-    const env = process.env.VITE_APP_ENV || 'dev';
-    const ticketRef = db.collection('env').doc(env).collection('tickets').doc(ticketId);
-
-    if (access === 'it' && !(await isItTicket(ticketRef))) {
+    const result = await updateTicketStatus(ticketId, status as TicketStatus, access);
+    if (result === 'not_found') {
+      return res.status(404).send('Ticket not found');
+    }
+    if (result === 'forbidden') {
       return res.status(403).send('Insufficient permissions');
     }
-
-    await ticketRef.set(
-      {
-        status,
-        ...(await resolvedAtFields(ticketRef, status as TicketStatus)),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
 
     return res.status(200).json({ ok: true });
   } catch (error) {
