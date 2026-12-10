@@ -32,6 +32,13 @@
         }
       },
       {
+        "regex": "^/(mcp(/.*)?|\\.well-known/oauth-[a-z-]+(/mcp)?)$",
+        "function": {
+          "functionId": "mcp",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "!/assets/**",
         "destination": "/index.html"
       }

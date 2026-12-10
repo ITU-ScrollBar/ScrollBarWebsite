@@ -1,0 +1,205 @@
+import express from 'express';
+import { DocumentReference, Timestamp } from 'firebase-admin/firestore';
+import * as admin from 'firebase-admin';
+import { z } from 'zod';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { authorizationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/authorize.js';
+import { tokenHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/token.js';
+import { clientRegistrationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/register.js';
+import { revocationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/revoke.js';
+import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
+import { authenticateRequest } from '../httpAuth';
+import { drinkCollection, listLimit, mapDrinkSubmission } from '../forms/drinkRoutes';
+import { feedbackCollection, mapFeedback } from '../forms/feedbackRoutes';
+import { lendingCollection, mapLendingRequest } from '../forms/lendingRoutes';
+import { approveAuthRequest, envCollection, getMcpAccess, McpAccess, provider, publicOrigin } from './auth';
+
+const db = admin.firestore();
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Timestamps become ISO strings and references become paths, so tools can return raw documents.
+const toPlain = (doc: admin.firestore.DocumentSnapshot) =>
+  JSON.parse(JSON.stringify({ id: doc.id, ...doc.data() }, function (this: Record<string, unknown>, key, value) {
+    const raw = this[key];
+    if (raw instanceof Timestamp) return raw.toDate().toISOString();
+    if (raw instanceof DocumentReference) return raw.path;
+    return value;
+  }));
+
+const asResult = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
+
+const dateRange = { from: z.string().optional().describe('ISO date or date-time. Default: today'),
+  to: z.string().optional().describe('ISO date or date-time. Default: 60 days after from') };
+
+const parseRange = (from?: string, to?: string) => {
+  const start = from ? new Date(from) : new Date(new Date().setHours(0, 0, 0, 0));
+  const end = to ? new Date(to) : new Date(start.getTime() + 60 * DAY_MS);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    throw new Error('from and to must be ISO dates, for example 2026-12-31');
+  }
+  return { start, end };
+};
+
+const buildServer = (access: McpAccess): McpServer => {
+  const server = new McpServer({ name: 'ScrollBar', version: '1.0.0' });
+  const readOnly = { readOnlyHint: true, openWorldHint: false };
+
+  server.registerTool('list_users', {
+    description: 'List ScrollBar members with contact details, study line, roles and active status.',
+    inputSchema: {
+      search: z.string().optional().describe('Case-insensitive match on name or email'),
+      includeInactive: z.boolean().optional().describe('Include deactivated members. Default false'),
+    },
+    annotations: readOnly,
+  }, async ({ search, includeInactive }) => {
+    const needle = search?.toLowerCase();
+    const users = (await db.collection('users').get()).docs
+      .map((doc) => {
+        const u = doc.data();
+        return { id: doc.id, displayName: u.displayName, email: u.email, phone: u.phone ?? null,
+          studyline: u.studyline ?? null, roles: u.roles ?? [], isAdmin: u.isAdmin === true, active: u.active !== false };
+      })
+      .filter((u) => includeInactive || u.active)
+      .filter((u) => !needle || `${u.displayName} ${u.email}`.toLowerCase().includes(needle));
+    return asResult(users);
+  });
+
+  server.registerTool('list_events', {
+    description: 'List bar events (parties, Friday bars and so on) starting within a date range.',
+    inputSchema: dateRange,
+    annotations: readOnly,
+  }, async ({ from, to }) => {
+    const { start, end } = parseRange(from, to);
+    const snapshot = await envCollection('events').where('start', '>=', start).where('start', '<=', end).orderBy('start').get();
+    return asResult(snapshot.docs.filter((doc) => doc.get('deleted') !== true).map(toPlain));
+  });
+
+  server.registerTool('list_shifts', {
+    description: 'List shifts starting within a date range, with their event and the anchors and tenders on each.',
+    inputSchema: dateRange,
+    annotations: readOnly,
+  }, async ({ from, to }) => {
+    const { start, end } = parseRange(from, to);
+    const [shifts, engagements, users] = await Promise.all([
+      envCollection('shifts').where('start', '>=', start).where('start', '<=', end).orderBy('start').get(),
+      // A shift ends at most a day after it starts, so this window holds every engagement of these shifts.
+      envCollection('engagements').where('shiftEnd', '>=', start).where('shiftEnd', '<=', new Date(end.getTime() + DAY_MS)).get(),
+      db.collection('users').get(),
+    ]);
+    const names = new Map(users.docs.map((doc) => [doc.id, doc.get('displayName') as string]));
+    const eventIds = [...new Set(shifts.docs.map((doc) => doc.get('eventId') as string).filter(Boolean))];
+    const events = eventIds.length ? await db.getAll(...eventIds.map((id) => envCollection('events').doc(id))) : [];
+    const eventTitles = new Map(events.map((doc) => [doc.id, doc.get('title') as string | undefined]));
+
+    return asResult(shifts.docs.map((doc) => ({
+      ...toPlain(doc),
+      eventTitle: eventTitles.get(doc.get('eventId')) ?? null,
+      people: engagements.docs
+        .filter((e) => e.get('shiftId') === doc.id)
+        .map((e) => ({ type: e.get('type'), userId: e.get('userId') ?? null,
+          name: names.get(e.get('userId')) ?? null, upForGrabs: e.get('upForGrabs') === true })),
+    })));
+  });
+
+  server.registerTool('list_form_responses', {
+    description: 'List responses to the site forms: equipment lending requests, anonymous feedback or drink builder submissions. Board members only.',
+    inputSchema: { form: z.enum(['lending', 'feedback', 'drinks']) },
+    annotations: readOnly,
+  }, async ({ form }) => {
+    // Same rule as /admin/forms on the site: the board role itself, no admin bypass.
+    if (!access.board) {
+      return { ...asResult('Form responses are only available to board members.'), isError: true };
+    }
+    if (form === 'lending') return asResult((await lendingCollection().get()).docs.map(mapLendingRequest));
+    if (form === 'feedback') return asResult((await feedbackCollection().get()).docs.map(mapFeedback));
+    return asResult((await drinkCollection().orderBy('createdAt', 'desc').limit(listLimit).get()).docs.map(mapDrinkSubmission));
+  });
+
+  return server;
+};
+
+const app = express();
+// Cloud Functions sits behind Google's proxies; the SDK's rate limiters key on req.ip.
+app.set('trust proxy', true);
+const rateLimit = { validate: false };
+
+app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (req, res) => {
+  const origin = publicOrigin(req);
+  res.json({ resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: 'ScrollBar' });
+});
+
+// Hand-written because the SDK's mcpAuthRouter puts /register at the site root, where the signup page lives.
+app.get('/.well-known/oauth-authorization-server', (req, res) => {
+  const origin = publicOrigin(req);
+  res.json({
+    issuer: origin,
+    authorization_endpoint: `${origin}/mcp/authorize`,
+    token_endpoint: `${origin}/mcp/token`,
+    registration_endpoint: `${origin}/mcp/register`,
+    revocation_endpoint: `${origin}/mcp/revoke`,
+    response_types_supported: ['code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
+    code_challenge_methods_supported: ['S256'],
+    token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
+    revocation_endpoint_auth_methods_supported: ['client_secret_post'],
+  });
+});
+
+app.use('/mcp/authorize', authorizationHandler({ provider, rateLimit }));
+app.use('/mcp/token', tokenHandler({ provider, rateLimit }));
+// Secrets never expire, so a connector keeps refreshing without a new sign-in.
+app.use('/mcp/register', clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, rateLimit }));
+app.use('/mcp/revoke', revocationHandler({ provider, rateLimit }));
+
+app.post('/mcp/approve', express.json(), async (req, res) => {
+  try {
+    const uid = await authenticateRequest(req, res);
+    if (!uid) {
+      return;
+    }
+    if (!(await getMcpAccess(uid))) {
+      res.status(403).send('Only admins and board members can connect AI tools');
+      return;
+    }
+    const requestId = req.body?.request;
+    const redirect = typeof requestId === 'string' && /^[A-Za-z0-9]{1,64}$/.test(requestId)
+      ? await approveAuthRequest(requestId, uid)
+      : null;
+    if (!redirect) {
+      res.status(400).send('This sign-in link has expired. Start connecting again from your AI tool.');
+      return;
+    }
+    res.json({ redirect });
+  } catch (error) {
+    console.error('MCP approve error', error);
+    res.status(500).send('Unable to connect the AI tool');
+  }
+});
+
+app.post('/mcp', express.json(), (req, res, next) =>
+  requireBearerAuth({ verifier: provider, resourceMetadataUrl: `${publicOrigin(req)}/.well-known/oauth-protected-resource/mcp` })(req, res, next),
+async (req, res) => {
+  try {
+    // Stateless: a fresh server per request, so any function instance can answer.
+    const server = buildServer(req.auth!.extra as McpAccess);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (error) {
+    console.error('MCP request error', error);
+    if (!res.headersSent) {
+      res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
+    }
+  }
+});
+
+app.all('/mcp', (_req, res) => {
+  res.status(405).set('Allow', 'POST').send('Method not allowed');
+});
+
+export default app;

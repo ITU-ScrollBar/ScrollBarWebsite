@@ -10,6 +10,12 @@ import { cleanupInactiveUsers, cleanupOldShiftsAndEvents, cleanupResolvedTickets
 // Export the express app as the `calendar` HTTPS function.
 export const calendar = functions.https.onRequest({invoker: "public", region: "europe-west1"}, calendarApp as any);
 
+// MCP server for admins' AI tools, served at /mcp through Hosting. Loaded lazily so the MCP SDK
+// does not slow down cold starts of every other function.
+export const mcp = functions.https.onRequest({invoker: "public", region: "europe-west1"}, async (req, res) => {
+  (await import('./mcp')).default(req as any, res as any);
+});
+
 // Export mail service functions individually so the emulator can detect them.
 export const sendEmailInvite = mailservice.sendEmailInvite;
 export const sendApplicationInviteEmail = mailservice.sendApplicationInviteEmail;
