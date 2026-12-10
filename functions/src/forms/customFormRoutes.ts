@@ -305,40 +305,51 @@ router.get('/open', async (req, res) => {
 
 // --- Board management ---
 
+// Shared with the MCP connector: every form that isn't deleted, newest first, with answer counts.
+export const listForms = async () => {
+  const snapshot = await formsCollection().orderBy('publishAt', 'desc').get();
+  const live = snapshot.docs.filter((d) => !(d.data() as StoredForm).deleted);
+  return Promise.all(
+    live.map(async (d) => {
+      const data = d.data() as StoredForm;
+      const responseCount = await countResponses(d.id);
+      return { ...mapForm(d.id, data), responseCount, isFull: Boolean(data.maxResponses) && responseCount >= data.maxResponses };
+    })
+  );
+};
+
 router.get('/', async (req, res) => {
   try {
     if (!(await authenticateBoardMemberRequest(req, res))) return;
-    const snapshot = await formsCollection().orderBy('publishAt', 'desc').get();
-    const live = snapshot.docs.filter((d) => !(d.data() as StoredForm).deleted);
-    const forms = await Promise.all(
-      live.map(async (d) => {
-        const data = d.data() as StoredForm;
-        const responseCount = await countResponses(d.id);
-        return { ...mapForm(d.id, data), responseCount, isFull: Boolean(data.maxResponses) && responseCount >= data.maxResponses };
-      })
-    );
-    return res.status(200).json({ forms });
+    return res.status(200).json({ forms: await listForms() });
   } catch (error) {
     console.error('Custom form list error', error);
     return res.status(500).send('Unable to list forms');
   }
 });
 
+// Shared with the MCP connector. Returns the new form's id, or an error message for a bad payload.
+export const createForm = async (body: Record<string, unknown>, uid: string): Promise<{ id: string } | string> => {
+  const form = parseForm(body);
+  if (typeof form === 'string') return form;
+  const ref = await formsCollection().add({
+    ...form,
+    reminderSentAt: null,
+    deleted: false,
+    createdByRef: db.collection('users').doc(uid),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return { id: ref.id };
+};
+
 router.post('/', async (req, res) => {
   try {
     const uid = await authenticateBoardMemberRequest(req, res);
     if (!uid) return;
-    const form = parseForm((req.body ?? {}) as Record<string, unknown>);
-    if (typeof form === 'string') return res.status(400).send(form);
-    const ref = await formsCollection().add({
-      ...form,
-      reminderSentAt: null,
-      deleted: false,
-      createdByRef: db.collection('users').doc(uid),
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return res.status(201).json({ id: ref.id });
+    const created = await createForm((req.body ?? {}) as Record<string, unknown>, uid);
+    if (typeof created === 'string') return res.status(400).send(created);
+    return res.status(201).json(created);
   } catch (error) {
     console.error('Custom form create error', error);
     return res.status(500).send('Unable to create form');
@@ -388,33 +399,38 @@ router.delete('/:id', async (req, res) => {
 router.get('/:id/responses', async (req, res) => {
   try {
     if (!(await authenticateBoardMemberRequest(req, res))) return;
-    const snapshot = await formsCollection()
-      .doc(req.params.id)
-      .collection('responses')
-      .orderBy('submittedAt', 'desc')
-      .get();
-    const userRefs = snapshot.docs
-      .map((d) => d.data().userRef as admin.firestore.DocumentReference | undefined)
-      .filter((ref): ref is admin.firestore.DocumentReference => Boolean(ref));
-    const users = userRefs.length ? await db.getAll(...userRefs) : [];
-    const names = new Map(users.map((u) => [u.id, (u.data() as Tender | undefined)?.displayName]));
-
-    const responses = snapshot.docs.map((d) => {
-      const data = d.data();
-      const userRef = data.userRef as admin.firestore.DocumentReference | undefined;
-      return {
-        id: d.id,
-        answers: data.answers ?? {},
-        respondentName: userRef ? names.get(userRef.id) || 'Unknown tender' : undefined,
-        submittedAtMs: (data.submittedAt as Timestamp | undefined)?.toMillis(),
-      };
-    });
-    return res.status(200).json({ responses });
+    return res.status(200).json({ responses: await listResponses(req.params.id) });
   } catch (error) {
     console.error('Custom form responses list error', error);
     return res.status(500).send('Unable to list responses');
   }
 });
+
+// Shared with the MCP connector: a form's answers, newest first, with internal respondents' names.
+export const listResponses = async (formId: string) => {
+  const snapshot = await formsCollection()
+    .doc(formId)
+    .collection('responses')
+    .orderBy('submittedAt', 'desc')
+    .get();
+  const userRefs = snapshot.docs
+    .map((d) => d.data().userRef as admin.firestore.DocumentReference | undefined)
+    .filter((ref): ref is admin.firestore.DocumentReference => Boolean(ref));
+  const users = userRefs.length ? await db.getAll(...userRefs) : [];
+  const names = new Map(users.map((u) => [u.id, (u.data() as Tender | undefined)?.displayName]));
+
+  const responses = snapshot.docs.map((d) => {
+    const data = d.data();
+    const userRef = data.userRef as admin.firestore.DocumentReference | undefined;
+    return {
+      id: d.id,
+      answers: data.answers ?? {},
+      respondentName: userRef ? names.get(userRef.id) || 'Unknown tender' : undefined,
+      submittedAtMs: (data.submittedAt as Timestamp | undefined)?.toMillis(),
+    };
+  });
+  return responses;
+};
 
 // Streams an uploaded image to a board member. Images aren't readable from the browser directly.
 router.get('/:id/files', async (req, res) => {

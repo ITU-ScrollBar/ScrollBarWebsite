@@ -13,6 +13,7 @@ import { authenticateRequest } from '../httpAuth';
 import { drinkCollection, listLimit, mapDrinkSubmission } from '../forms/drinkRoutes';
 import { feedbackCollection, mapFeedback } from '../forms/feedbackRoutes';
 import { lendingCollection, mapLendingRequest } from '../forms/lendingRoutes';
+import { createForm, listForms, listResponses } from '../forms/customFormRoutes';
 import { approveAuthRequest, describeAuthRequest, envCollection, getMcpAccess, McpAccess, provider, publicOrigin } from './auth';
 
 const db = admin.firestore();
@@ -41,7 +42,7 @@ const parseRange = (from?: string, to?: string) => {
   return { start, end };
 };
 
-const buildServer = (access: McpAccess): McpServer => {
+const buildServer = (access: McpAccess, origin: string): McpServer => {
   const server = new McpServer({ name: 'ScrollBar', version: '1.0.0' });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
 
@@ -103,7 +104,7 @@ const buildServer = (access: McpAccess): McpServer => {
   });
 
   server.registerTool('list_form_responses', {
-    description: 'List responses to the site forms: equipment lending requests, anonymous feedback or drink builder submissions. Board members only.',
+    description: 'List responses to the site forms: equipment lending requests, anonymous feedback or drink builder submissions. Board members only. For forms built in the form builder, use list_custom_forms.',
     inputSchema: { form: z.enum(['lending', 'feedback', 'drinks']) },
     annotations: readOnly,
   }, async ({ form }) => {
@@ -114,6 +115,70 @@ const buildServer = (access: McpAccess): McpServer => {
     if (form === 'lending') return asResult((await lendingCollection().get()).docs.map(mapLendingRequest));
     if (form === 'feedback') return asResult((await feedbackCollection().get()).docs.map(mapFeedback));
     return asResult((await drinkCollection().orderBy('createdAt', 'desc').limit(listLimit).get()).docs.map(mapDrinkSubmission));
+  });
+
+  // Board-built forms: board only, like /admin/formbuilder.
+  const boardOnly = (run: () => Promise<unknown>) => async () =>
+    access.board ? asResult(await run()) : { ...asResult('Forms are only available to board members.'), isError: true };
+
+  server.registerTool('list_teams', {
+    description: 'List the bar teams with their ids, for targeting an internal form at specific teams.',
+    annotations: readOnly,
+  }, async () => asResult((await envCollection('teams').get()).docs.map(toPlain)));
+
+  server.registerTool('list_custom_forms', {
+    description: 'List the forms the board built in the form builder, newest first, with answer counts. Board members only.',
+    annotations: readOnly,
+  }, boardOnly(listForms));
+
+  server.registerTool('get_custom_form_responses', {
+    description: 'Get all answers to one board-built form, newest first. Answers are keyed by question id (see list_custom_forms). Image answers are storage paths. Board members only.',
+    inputSchema: { formId: z.string().regex(/^[A-Za-z0-9]{1,64}$/) },
+    annotations: readOnly,
+  }, async ({ formId }) => boardOnly(() => listResponses(formId))());
+
+  server.registerTool('create_custom_form', {
+    description: 'Create and schedule a form, like the board form builder does. It goes live for its audience at publishAt and closes at the deadline. '
+      + 'Internal forms are for signed-in tenders (optionally only some teams); external forms are open to anyone with the link. '
+      + 'With reminderDaysBefore 1 or 2, tenders who have not answered an internal form get a reminder email. Board members only. Returns the form link.',
+    inputSchema: {
+      title: z.string(),
+      description: z.string().default(''),
+      visibility: z.enum(['internal', 'external']),
+      questions: z.array(z.object({
+        id: z.string().regex(/^[\w-]{1,64}$/).optional().describe('Unique, letters, digits, - or _. Generated when left out'),
+        label: z.string(),
+        type: z.enum(['short_text', 'long_text', 'single_choice', 'multiple_choice', 'rating', 'image'])
+          .describe('image answers (photo uploads) work on internal forms only'),
+        required: z.boolean().default(false),
+        options: z.array(z.string()).optional().describe('Choice questions only'),
+        scaleMax: z.union([z.literal(5), z.literal(10)]).optional().describe('Rating questions only: the scale runs 1 to this. Default 5'),
+      })).min(1),
+      publishAt: z.string().describe('ISO date-time the form opens, e.g. 2026-12-31T18:00:00Z. Use the current time to open it now'),
+      deadline: z.string().describe('ISO date-time the form closes'),
+      reminderDaysBefore: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
+      maxResponses: z.number().int().default(0).describe('0 means no limit'),
+      targetTeamIds: z.array(z.string()).default([]).describe('Internal forms only; empty means every tender'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (input) => {
+    if (!access.board) {
+      return { ...asResult('Forms are only available to board members.'), isError: true };
+    }
+    // Same validation as the form builder's API, so the tool can't store a form the site can't show.
+    const created = await createForm({
+      ...input,
+      // The auto- prefix keeps generated ids clear of ids the caller picked.
+      questions: input.questions.map((q, i) => ({
+        ...q,
+        id: q.id ?? `auto-${i + 1}`,
+        scaleMax: q.type === 'rating' ? q.scaleMax ?? 5 : undefined,
+      })),
+    }, access.uid);
+    if (typeof created === 'string') {
+      return { ...asResult(created), isError: true };
+    }
+    return asResult({ ...created, link: `${origin}/forms/${created.id}` });
   });
 
   return server;
@@ -216,7 +281,7 @@ app.post('/mcp', express.json(), (req, res, next) =>
 async (req, res) => {
   try {
     // Stateless: a fresh server per request, so any function instance can answer.
-    const server = buildServer(req.auth!.extra as McpAccess);
+    const server = buildServer(req.auth!.extra as McpAccess, publicOrigin(req));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();
