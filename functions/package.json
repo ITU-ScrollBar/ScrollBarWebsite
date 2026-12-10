@@ -28,6 +28,7 @@
     "typescript": "^6.0.2"
   },
   "resolutions": {
-    "@firebase/database-compat": "2.1.7"
+    "@firebase/database-compat": "2.1.7",
+    "@firebase/util": "1.15.3"
   }
 }
