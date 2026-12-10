@@ -51,8 +51,9 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
     },
     {
       label: unansweredForms ? (
-        <Badge count={unansweredForms} size="small" offset={[8, -4]} title={`${unansweredForms} form(s) to answer`}>
-          <span style={{ color: "inherit" }}>Forms</span>
+        // forms-badge (index.css) keeps the menu's text colour, which Badge would override.
+        <Badge count={unansweredForms} size="small" offset={[12, 10]} title={`${unansweredForms} form(s) to answer`} rootClassName="forms-badge">
+          <span>Forms</span>
         </Badge>
       ) : 'Forms',
       key: 'tenders/forms',
