@@ -1,5 +1,5 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from "@ant-design/icons";
-import { Button, Card, Input, Select, Space, Switch, Typography } from "antd";
+import { Button, Card, Input, InputNumber, Select, Space, Switch, Typography } from "antd";
 import { CUSTOM_FORM_LIMITS, CustomFormQuestion, CustomFormQuestionType } from "../../../../types/types-file";
 
 export const questionTypeLabels: Record<CustomFormQuestionType, string> = {
@@ -55,19 +55,31 @@ export default function QuestionEditor({ question, index, count, allowImage, onC
               disabled: value === "image" && !allowImage,
             }))}
             onChange={(type) =>
-              onChange({ ...question, type, options: question.options ?? [], scaleMax: question.scaleMax ?? 5 })
+              onChange({ ...question, type, options: question.options ?? [], scaleMin: question.scaleMin ?? 1, scaleMax: question.scaleMax ?? 5 })
             }
           />
           {question.type === "rating" && (
-            <Select<5 | 10>
-              style={{ width: 110 }}
-              value={question.scaleMax ?? 5}
-              onChange={(scaleMax) => onChange({ ...question, scaleMax })}
-              options={[
-                { value: 5, label: "1 to 5" },
-                { value: 10, label: "1 to 10" },
-              ]}
-            />
+            <Space>
+              <InputNumber
+                style={{ width: 70 }}
+                aria-label="Lowest rating"
+                precision={0}
+                min={-CUSTOM_FORM_LIMITS.ratingBound}
+                max={(question.scaleMax ?? 5) - 1}
+                value={question.scaleMin ?? 1}
+                onChange={(scaleMin) => onChange({ ...question, scaleMin: scaleMin ?? 1 })}
+              />
+              <Typography.Text>to</Typography.Text>
+              <InputNumber
+                style={{ width: 70 }}
+                aria-label="Highest rating"
+                precision={0}
+                min={(question.scaleMin ?? 1) + 1}
+                max={CUSTOM_FORM_LIMITS.ratingBound}
+                value={question.scaleMax ?? 5}
+                onChange={(scaleMax) => onChange({ ...question, scaleMax: scaleMax ?? 5 })}
+              />
+            </Space>
           )}
           <Space>
             <Switch size="small" checked={question.required} onChange={(required) => onChange({ ...question, required })} />

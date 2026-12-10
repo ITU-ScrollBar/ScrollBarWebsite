@@ -44,7 +44,7 @@ export default function ResponsesDrawer({ form, onClose }: ResponsesDrawerProps)
           return <AnswerImage formId={form.id} path={answer} />;
         }
         if (question.type === "rating" && typeof answer === "number") {
-          return `${answer} / ${question.scaleMax ?? 5}`;
+          return `${answer} (${question.scaleMin ?? 1} to ${question.scaleMax ?? 5})`;
         }
         return (
           <Typography.Text style={{ whiteSpace: "pre-wrap" }}>
