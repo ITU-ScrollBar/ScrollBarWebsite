@@ -75,6 +75,7 @@ const db = admin.firestore();
   assert.ok((await db.doc('env/dev/tickets/t1').get()).get('resolvedAt'));
   const missing = await tcall('set_ticket_status', { ticketId: 'nope', status: 'open' });
   console.log('missing ticket', missing.isError, missing.content[0].text, (await db.doc('env/dev/tickets/nope').get()).exists);
+  assert.equal(missing.isError, true); assert.equal((await db.doc('env/dev/tickets/nope').get()).exists, false);
   await db.doc(`users/${user.uid}`).update({ roles: [] });
   console.log('after role removal', await call('tools/list', {}, t2.access_token));
   server.close(); process.exit(0);

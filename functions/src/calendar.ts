@@ -362,15 +362,15 @@ export const updateTicketStatus = async (
     return 'forbidden';
   }
 
-  await ticketRef.set(
-    {
-      status,
-      ...(await resolvedAtFields(ticketRef, status)),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    },
-    { merge: true }
+  // update() fails if the ticket was deleted meanwhile, instead of recreating it blank.
+  const fields = { status, ...(await resolvedAtFields(ticketRef, status)), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+  return ticketRef.update(fields).then(
+    () => 'ok' as const,
+    (error: { code?: number }) => {
+      if (error.code === 5) return 'not_found' as const; // gRPC NOT_FOUND
+      throw error;
+    }
   );
-  return 'ok';
 };
 
 app.patch('/tickets/:id/status', async (req, res) => {
