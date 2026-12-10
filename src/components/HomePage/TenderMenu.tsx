@@ -51,8 +51,8 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
     },
     {
       label: unansweredForms ? (
-        // forms-badge (index.css) keeps the menu's text colour, which Badge would override.
-        <Badge count={unansweredForms} size="small" offset={[12, 10]} title={`${unansweredForms} form(s) to answer`} rootClassName="forms-badge">
+        // forms-badge (index.css) keeps the menu's text colour and drops the badge's white ring.
+        <Badge count={unansweredForms} offset={[13, 10]} title={`${unansweredForms} form(s) to answer`} rootClassName="forms-badge">
           <span>Forms</span>
         </Badge>
       ) : 'Forms',
