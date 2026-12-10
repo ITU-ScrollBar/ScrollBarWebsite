@@ -51,6 +51,7 @@ const LendingRequestPage = lazy(() => import("./pages/members/LendingRequestPage
 const AnonymousFeedbackPage = lazy(() => import("./pages/members/AnonymousFeedbackPage"));
 const FormResponsesPage = lazy(() => import("./pages/admin/FormResponsesPage"));
 const FormBuilderPage = lazy(() => import("./pages/admin/FormBuilderPage"));
+const FormsAndTicketsPage = lazy(() => import("./pages/admin/FormsAndTicketsPage"));
 const CustomFormPage = lazy(() => import("./pages/forms/CustomFormPage"));
 const DrinkBuilderPage = lazy(() => import("./pages/forms/DrinkBuilderPage"));
 const DrinkResponsesPage = lazy(() => import("./pages/forms/DrinkResponsesPage"));
@@ -203,6 +204,7 @@ function App() {
                           path="admin/dashboard"
                           element={<TicketDashboardPage />}
                         />
+                        <Route path="admin/forms-tickets" element={<FormsAndTicketsPage />} />
                       </Route>
                       <Route
                         element={

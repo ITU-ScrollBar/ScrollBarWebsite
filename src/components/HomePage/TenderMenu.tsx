@@ -91,10 +91,11 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
         key: 'admin/users',
       });
     }
-    if (currentUser?.isAdmin || currentUser?.roles?.includes(Role.BOARD) || currentUser?.roles?.includes(Role.DEVELOPER)) {
+    // Matches the Forms & Tickets route guard: board or developer, no admin bypass.
+    if (currentUser?.roles?.includes(Role.BOARD) || currentUser?.roles?.includes(Role.DEVELOPER)) {
       adminItems.push({
-        label: 'Ticket Dashboard',
-        key: 'admin/dashboard',
+        label: 'Forms & Tickets',
+        key: 'admin/forms-tickets',
       });
     }
     if (currentUser?.isAdmin || currentUser?.roles?.includes(Role.BOARD)) {
@@ -108,14 +109,6 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
       });
     }
     if (currentUser?.roles?.includes(Role.BOARD)) {
-      adminItems.push({
-        label: 'Form Responses',
-        key: 'admin/forms',
-      });
-      adminItems.push({
-        label: 'Form Builder',
-        key: 'admin/formbuilder',
-      });
       adminItems.push({
         label: 'Drink Submissions',
         key: 'forms/drinks/responses',
