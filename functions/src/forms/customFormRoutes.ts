@@ -374,7 +374,9 @@ router.delete('/:id', async (req, res) => {
     if (!(await authenticateBoardMemberRequest(req, res))) return;
     const ref = formsCollection().doc(req.params.id);
     if (!(await ref.get()).exists) return res.status(404).send('Form not found');
-    await ref.update({ deleted: true, updatedAt: FieldValue.serverTimestamp() });
+    // Deleting a form removes everything with it: uploaded images first, then the form and its responses.
+    await getBucket().deleteFiles({ prefix: uploadFolder(ref.id) });
+    await db.recursiveDelete(ref);
     return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('Custom form delete error', error);

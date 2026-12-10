@@ -67,7 +67,7 @@ export default function FormsTable({ forms, loading, onEdit, onShowResponses, on
           <Button size="small" onClick={() => copyLink(form)}>
             Copy link
           </Button>
-          <Popconfirm title="Delete this form and hide its responses?" onConfirm={() => onDelete(form)}>
+          <Popconfirm title="Delete this form, all its answers and uploaded images? This can't be undone." onConfirm={() => onDelete(form)}>
             <Button size="small" danger>
               Delete
             </Button>
