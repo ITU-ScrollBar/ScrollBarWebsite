@@ -9,7 +9,8 @@ import { tokenHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/tok
 import { clientRegistrationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/register.js';
 import { revocationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/revoke.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
-import { authenticateRequest, getTicketAccess } from '../httpAuth';
+import { authenticateRequest, getTicketAccess, resolveEnv } from '../httpAuth';
+import { chunk } from '../dataRetention/common';
 import { listTicketsFor, updateTicketStatus } from '../calendar';
 import { drinkCollection, listLimit, mapDrinkSubmission } from '../forms/drinkRoutes';
 import { feedbackCollection, mapFeedback } from '../forms/feedbackRoutes';
@@ -22,7 +23,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Timestamps become ISO strings and references become paths, so tools can return raw documents.
 const toPlain = (doc: admin.firestore.DocumentSnapshot) =>
-  JSON.parse(JSON.stringify({ id: doc.id, ...doc.data() }, function (this: Record<string, unknown>, key, value) {
+  JSON.parse(JSON.stringify({ ...doc.data(), id: doc.id }, function (this: Record<string, unknown>, key, value) {
     const raw = this[key];
     if (raw instanceof Timestamp) return raw.toDate().toISOString();
     if (raw instanceof DocumentReference) return raw.path;
@@ -77,31 +78,79 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
     return asResult(snapshot.docs.filter((doc) => doc.get('deleted') !== true).map(toPlain));
   });
 
+  // Engagements are matched by shiftId, never by their copied shiftEnd: moving a shift doesn't update it.
+  const engagementsFor = async (shiftIds: string[]) =>
+    (await Promise.all(chunk(shiftIds, 30).map((ids) => envCollection('engagements').where('shiftId', 'in', ids).get())))
+      .flatMap((snapshot) => snapshot.docs);
+  // Like the site, shifts of deleted (or missing) events are left out.
+  const liveEvents = async (eventIds: string[]) => {
+    const ids = [...new Set(eventIds.filter(Boolean))];
+    const events = ids.length ? await db.getAll(...ids.map((id) => envCollection('events').doc(id))) : [];
+    return new Map(events.filter((e) => e.exists && e.get('deleted') !== true)
+      .map((e) => [e.id, { eventTitle: e.get('title') as string, shiftsPublished: e.get('shiftsPublished') === true }]));
+  };
+  const retentionNote = 'The site deletes shifts that ended more than 6 months ago; older shifts only survive as a count (see get_member_shifts).';
+
   server.registerTool('list_shifts', {
-    description: 'List shifts starting within a date range, with their event and the anchors and tenders on each.',
+    description: `List shifts starting within a date range, with their event and the anchors and tenders on each. ${retentionNote} To see one member's shifts, use get_member_shifts.`,
     inputSchema: dateRange,
     annotations: readOnly,
   }, async ({ from, to }) => {
     const { start, end } = parseRange(from, to);
-    const [shifts, engagements, users] = await Promise.all([
+    const [shifts, users] = await Promise.all([
       envCollection('shifts').where('start', '>=', start).where('start', '<=', end).orderBy('start').get(),
-      // A shift ends at most a day after it starts, so this window holds every engagement of these shifts.
-      envCollection('engagements').where('shiftEnd', '>=', start).where('shiftEnd', '<=', new Date(end.getTime() + DAY_MS)).get(),
       db.collection('users').get(),
     ]);
     const names = new Map(users.docs.map((doc) => [doc.id, doc.get('displayName') as string]));
-    const eventIds = [...new Set(shifts.docs.map((doc) => doc.get('eventId') as string).filter(Boolean))];
-    const events = eventIds.length ? await db.getAll(...eventIds.map((id) => envCollection('events').doc(id))) : [];
-    const eventTitles = new Map(events.map((doc) => [doc.id, doc.get('title') as string | undefined]));
+    const [engagements, eventTitles] = await Promise.all([
+      engagementsFor(shifts.docs.map((doc) => doc.id)),
+      liveEvents(shifts.docs.map((doc) => doc.get('eventId'))),
+    ]);
 
-    return asResult(shifts.docs.map((doc) => ({
+    return asResult(shifts.docs.filter((doc) => eventTitles.has(doc.get('eventId'))).map((doc) => ({
       ...toPlain(doc),
-      eventTitle: eventTitles.get(doc.get('eventId')) ?? null,
-      people: engagements.docs
+      // shiftsPublished false: a draft plan members can't see yet, still subject to change.
+      ...eventTitles.get(doc.get('eventId')),
+      people: engagements
         .filter((e) => e.get('shiftId') === doc.id)
         .map((e) => ({ type: e.get('type'), userId: e.get('userId') ?? null,
           name: names.get(e.get('userId')) ?? null, upForGrabs: e.get('upForGrabs') === true })),
     })));
+  });
+
+  server.registerTool('get_member_shifts', {
+    description: `All shifts one member is on (past and upcoming), with counts of past (worked) and upcoming shifts. Shifts with shiftsPublished false are an unpublished draft plan, not yet real. ${retentionNote} Get the userId from list_users.`,
+    inputSchema: { userId: z.string().regex(/^[A-Za-z0-9]{1,128}$/) },
+    annotations: readOnly,
+  }, async ({ userId }) => {
+    const [engagements, user] = await Promise.all([
+      envCollection('engagements').where('userId', '==', userId).get(),
+      db.collection('users').doc(userId).get(),
+    ]);
+    const shiftIds = [...new Set(engagements.docs.map((e) => e.get('shiftId') as string).filter(Boolean))];
+    const shifts = shiftIds.length ? await db.getAll(...shiftIds.map((id) => envCollection('shifts').doc(id))) : [];
+    const shiftById = new Map(shifts.filter((s) => s.exists).map((s) => [s.id, s]));
+    const eventTitles = await liveEvents([...shiftById.values()].map((s) => s.get('eventId')));
+    const archived = user.get(`archivedShiftStats.${resolveEnv()}`);
+    const archivedCount = typeof archived?.count === 'number' ? archived.count : 0;
+
+    const list = engagements.docs
+      .map((e) => ({ e, shift: shiftById.get(e.get('shiftId')) }))
+      .filter(({ shift }) => shift && eventTitles.has(shift.get('eventId')))
+      .map(({ e, shift }) => ({ ...toPlain(shift!), ...eventTitles.get(shift!.get('eventId')),
+        type: e.get('type'), upForGrabs: e.get('upForGrabs') === true }))
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const now = new Date().toISOString();
+    return asResult({
+      name: user.get('displayName') ?? null,
+      // Shifts actually worked: published past shifts listed here plus those data retention archived.
+      pastShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) < now).length + archivedCount,
+      upcomingShiftCount: list.filter((x) => x.shiftsPublished && String(x.end) >= now).length,
+      archivedShiftCount: archivedCount,
+      // The profile page's number: every engagement, upcoming, draft and cancelled-event ones included.
+      profileShiftCount: engagements.size + archivedCount,
+      shifts: list,
+    });
   });
 
   server.registerTool('list_form_responses', {

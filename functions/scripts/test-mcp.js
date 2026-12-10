@@ -24,6 +24,16 @@ const db = admin.firestore();
   await ev.set({ title: 'Friday bar', start: soon, end: new Date(soon.getTime() + 6 * 3600000), deleted: false });
   await db.doc('env/dev/shifts/s1').set({ title: 'Opening', eventId: 'ev1', start: soon, end: new Date(soon.getTime() + 3 * 3600000) });
   await db.doc('env/dev/engagements/e1').set({ shiftId: 's1', userId: 'other', type: 'tender', shiftEnd: new Date(soon.getTime() + 3 * 3600000), upForGrabs: false });
+  // Real shift docs carry an empty id field; the doc id must win.
+  await db.doc('env/dev/shifts/s1').update({ id: '' });
+  // A shift moved after sign-up: its engagement still has the old shiftEnd, months earlier.
+  await db.doc('env/dev/shifts/s2').set({ id: '', title: 'Closing', eventId: 'ev1', start: soon, end: soon });
+  await db.doc('env/dev/engagements/e2').set({ shiftId: 's2', userId: 'other', type: 'anchor', shiftEnd: new Date('2026-01-01'), upForGrabs: false });
+  // A shift whose event was deleted must not show up.
+  await db.doc('env/dev/events/evGone').set({ title: 'Cancelled', start: soon, end: soon, deleted: true });
+  await db.doc('env/dev/shifts/s3').set({ title: 'Ghost', eventId: 'evGone', start: soon, end: soon });
+  await db.doc('env/dev/engagements/e3').set({ shiftId: 's3', userId: 'other', type: 'tender', shiftEnd: soon, upForGrabs: false });
+  await db.doc('users/other').update({ 'archivedShiftStats.dev': { count: 5 } });
 
   let r = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: '{}' });
   assert.equal(r.status, 401); console.log('401 header:', r.headers.get('www-authenticate'));
@@ -58,6 +68,14 @@ const db = admin.firestore();
   };
   console.log('init', JSON.stringify(await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).slice(0, 150));
   console.log('tools', (await call('tools/list', {})).result.tools.map(t => t.name));
+  const shiftsRes = JSON.parse((await call('tools/call', { name: 'list_shifts', arguments: {} })).result.content[0].text);
+  assert.deepEqual(shiftsRes.map(x => x.id).sort(), ['s1', 's2']);
+  assert.equal(shiftsRes.find(x => x.id === 's2').people[0].name, 'Tim Tender');
+  const member = JSON.parse((await call('tools/call', { name: 'get_member_shifts', arguments: { userId: 'other' } })).result.content[0].text);
+  console.log('member shifts', JSON.stringify(member).slice(0, 200));
+  assert.equal(member.profileShiftCount, 8); // 3 live engagements + 5 archived, like the profile
+  assert.equal(member.pastShiftCount, 5); assert.equal(member.upcomingShiftCount, 0); // ev1 has shiftsPublished unset = draft
+  assert.deepEqual(member.shifts.map(x => x.id).sort(), ['s1', 's2']);
   for (const [name, args] of [['list_users', { search: 'tim' }], ['list_events', {}], ['list_shifts', {}], ['list_form_responses', { form: 'feedback' }], ['create_custom_form', { title: 'T', visibility: 'external', publishAt: 'x', deadline: 'y', questions: [{ label: 'Q', type: 'short_text' }] }], ['list_events', { from: 'nope' }]]) {
     console.log(name, JSON.stringify((await call('tools/call', { name, arguments: args })).result).slice(0, 400));
   }
