@@ -32,6 +32,7 @@ export const sendTicketCreatedEmail = mailservice.sendTicketCreatedEmail;
 export const sendLendingRequestCreatedEmail = mailservice.sendLendingRequestCreatedEmail;
 export const sendLendingRequestApprovedEmail = mailservice.sendLendingRequestApprovedEmail;
 export const sendAnonymousFeedbackCreatedEmail = mailservice.sendAnonymousFeedbackCreatedEmail;
+export const sendCustomFormReminders = mailservice.sendCustomFormReminders;
 export const resetUserMail = adminChangeUserEmail;
 export const deleteUserAccount = adminDeleteUser;
 export { generateShiftPlan };

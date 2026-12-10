@@ -3,6 +3,8 @@ import Mailgun from 'mailgun.js';
 import { marked } from 'marked';
 import * as admin from 'firebase-admin';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { Timestamp } from 'firebase-admin/firestore';
 import { LendingEquipment, Tender, TicketDepartment } from './types/types-file';
 
 // Initialize admin only if not already initialized by another module (prevents "already exists" errors)
@@ -683,6 +685,84 @@ export const sendLendingRequestApprovedEmail = onDocumentUpdated(
             return;
         } catch (err) {
             console.error('sendLendingRequestApprovedEmail error', err);
+        }
+    }
+);
+
+const deadlineFormatter = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Copenhagen',
+});
+
+// Board-built internal forms can ask for a reminder 1 or 2 days before the deadline. Each run
+// picks up forms whose reminder time has passed and mails every active tender without an answer.
+// Only this build's env is handled, so a form made on dev never mails tenders from a prod build.
+export const sendCustomFormReminders = onSchedule(
+    { schedule: 'every 1 hours', region: 'europe-west1', timeZone: 'Europe/Copenhagen', timeoutSeconds: 540 },
+    async () => {
+        const envName = process.env.VITE_APP_ENV || 'dev';
+        const now = Timestamp.now();
+        const due = await db.collection(`env/${envName}/customForms`).where('reminderAt', '<=', now).get();
+
+        for (const formDoc of due.docs) {
+            const form = formDoc.data();
+            if (form.deleted || form.reminderSentAt || form.visibility !== 'internal'
+                || form.deadline?.toMillis() <= now.toMillis() || form.publishAt?.toMillis() > now.toMillis()) {
+                continue;
+            }
+
+            // Claimed in a transaction first, so a crash or a repeated scheduler run never mails twice.
+            const claimed = await db.runTransaction(async (tx) => {
+                const fresh = await tx.get(formDoc.ref);
+                if (fresh.data()?.reminderSentAt) return false;
+                tx.update(formDoc.ref, { reminderSentAt: now });
+                return true;
+            });
+            if (!claimed) continue;
+
+            const answered = new Set((await formDoc.ref.collection('responses').select().get()).docs.map((d) => d.id));
+            // A full form refuses new answers, so there's nothing to remind anyone about.
+            if (form.maxResponses && answered.size >= form.maxResponses) continue;
+            const users = await db.collection('users').get();
+            const recipients = users.docs
+                .filter((u) => !answered.has(u.id) && u.data().active !== false && u.data().email)
+                // A team-targeted form only reminds members of those teams.
+                .filter((u) => !form.targetTeamIds?.length
+                    || form.targetTeamIds.some((id: string) => (u.data().teamIds ?? []).includes(id)))
+                .map((u) => u.data() as Tender);
+
+            const title = String(form.title ?? '').replace(/\s+/g, ' ');
+            let failed = 0;
+            for (const tender of recipients) {
+                try {
+                    await mailgun.messages.create(mailgunDomain, {
+                        to: tender.email,
+                        from: `ScrollBar Web <no-reply@${mailgunDomain}>`,
+                        subject: `Reminder: ${title}`,
+                        template: formSubmissionTemplateName,
+                        'h:Reply-To': 'board@scrollbar.dk',
+                        'h:X-Mailgun-Variables': buildVariables(
+                            {
+                                heading: "You haven't answered this form yet",
+                                title: capFixedVariable(title),
+                                details: [{ label: 'Deadline', value: deadlineFormatter.format(form.deadline.toDate()) }],
+                                bodyLabel: '',
+                                linkLabel: 'Answer the form',
+                                linkUrl: `https://scrollbar.dk/forms/${formDoc.id}`,
+                            },
+                            'body',
+                            ''
+                        ),
+                    });
+                } catch (err) {
+                    failed += 1;
+                    console.error('sendCustomFormReminders send error', err, { formId: formDoc.id });
+                }
+            }
+            console.info('sendCustomFormReminders: sent', {
+                envName, formId: formDoc.id, recipients: recipients.length, failed,
+            });
         }
     }
 );

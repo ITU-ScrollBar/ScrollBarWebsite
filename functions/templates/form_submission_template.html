@@ -3,12 +3,13 @@
   form_submission_template
 
   Sent by sendLendingRequestCreatedEmail and sendAnonymousFeedbackCreatedEmail in
-  functions/src/mailservice.ts when a member submits one of the on-site forms.
+  functions/src/mailservice.ts when a member submits one of the on-site forms, and by
+  sendCustomFormReminders to tenders who haven't answered a board-built form.
   This file is the source of truth. After editing, push it to Mailgun with:
 
       npm run upload-template -- --name form_submission_template
 
-  Internal mail to the board address only.
+  Internal mail: to the board address, or to tenders for form reminders.
 
   Variables: heading, title, details (array of { label, value }), bodyLabel, body,
              linkLabel, linkUrl

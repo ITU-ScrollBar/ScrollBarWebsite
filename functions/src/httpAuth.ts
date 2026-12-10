@@ -35,7 +35,7 @@ export const isDeveloper = async (uid: string): Promise<boolean> => {
   return Boolean(user?.active !== false && user?.roles?.includes(Role.DEVELOPER));
 };
 
-const verifyBearerToken = async (req: Request): Promise<string | null> => {
+export const verifyBearerToken = async (req: Request): Promise<string | null> => {
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '';
 
@@ -70,7 +70,7 @@ export const authenticateRequest = async (req: Request, res: Response): Promise<
 
 const hasBoardRole = async (uid: string): Promise<boolean> => {
   const user = (await db.collection('users').doc(uid).get()).data() as Tender | undefined;
-  return Boolean(user?.roles?.includes(Role.BOARD));
+  return Boolean(user?.active !== false && user?.roles?.includes(Role.BOARD));
 };
 
 /**
