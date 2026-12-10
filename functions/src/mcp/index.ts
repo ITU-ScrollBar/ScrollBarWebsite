@@ -9,7 +9,8 @@ import { tokenHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/tok
 import { clientRegistrationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/register.js';
 import { revocationHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/revoke.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
-import { authenticateRequest } from '../httpAuth';
+import { authenticateRequest, getTicketAccess } from '../httpAuth';
+import { listTicketsFor, updateTicketStatus } from '../calendar';
 import { drinkCollection, listLimit, mapDrinkSubmission } from '../forms/drinkRoutes';
 import { feedbackCollection, mapFeedback } from '../forms/feedbackRoutes';
 import { lendingCollection, mapLendingRequest } from '../forms/lendingRoutes';
@@ -179,6 +180,35 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
       return { ...asResult(created), isError: true };
     }
     return asResult({ ...created, link: `${origin}/forms/${created.id}` });
+  });
+
+  // Tickets follow the site's ticket board rules (getTicketAccess), checked on every call.
+  const noTicketAccess = { ...asResult('You do not have access to tickets.'), isError: true };
+  const ticketStatus = z.enum(['open', 'in_progress', 'resolved']);
+
+  server.registerTool('list_tickets', {
+    description: 'List tickets from the ticket board (IT, bar and other requests), most recently updated first. Status in_progress is the Doing column, resolved is Done.',
+    inputSchema: { status: ticketStatus.optional().describe('Only tickets with this status') },
+    annotations: readOnly,
+  }, async ({ status }) => {
+    const ticketAccess = await getTicketAccess(access.uid);
+    if (!ticketAccess) return noTicketAccess;
+    const tickets = await listTicketsFor(ticketAccess);
+    return asResult(status ? tickets.filter((t) => t.status === status) : tickets);
+  });
+
+  server.registerTool('set_ticket_status', {
+    description: 'Move a ticket to open, in_progress (Doing) or resolved (Done), like dragging it on the ticket board.',
+    inputSchema: { ticketId: z.string().regex(/^[A-Za-z0-9]{1,64}$/), status: ticketStatus },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ ticketId, status }) => {
+    const ticketAccess = await getTicketAccess(access.uid);
+    if (!ticketAccess) return noTicketAccess;
+    const result = await updateTicketStatus(ticketId, status, ticketAccess);
+    if (result !== 'ok') {
+      return { ...asResult(result === 'not_found' ? 'Ticket not found' : 'You can only change IT tickets'), isError: true };
+    }
+    return asResult({ ok: true, ticketId, status });
   });
 
   return server;
