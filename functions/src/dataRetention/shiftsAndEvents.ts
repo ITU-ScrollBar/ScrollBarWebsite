@@ -11,6 +11,7 @@ import {
   envCollection,
   monthsAgo,
 } from "./common";
+import { semesterKey } from "../types/types-file";
 
 // Each engagement costs one delete plus at most one user update, keeping batches under 500 writes.
 const ENGAGEMENT_BATCH_SIZE = 200;
@@ -31,11 +32,11 @@ const toDate = (value: unknown): Date | null => {
 const uniqueStrings = (values: unknown[]): string[] =>
   [...new Set(values.filter((value): value is string => typeof value === "string" && !!value))];
 
-type UserTally = { count: number; firstShiftEnd: Date | null };
+type UserTally = { count: number; firstShiftEnd: Date | null; semesters: Record<string, number> };
 
 /**
  * Deletes engagements and folds them into `users/{uid}.archivedShiftStats.{env}` in the same
- * batch, so a user's lifetime shift count and "member since" survive the deletion. Users whose
+ * batch, so a user's lifetime and per-semester shift counts and "member since" survive the deletion. Users whose
  * doc is already gone just lose the engagement.
  *
  * Every delete requires the engagement to still exist: if an overlapping run (Cloud Scheduler
@@ -51,9 +52,13 @@ const archiveEngagements = async (
       const userId = engagement.get("userId");
       if (typeof userId !== "string" || !userId) continue;
 
-      const tally = tallies.get(userId) ?? { count: 0, firstShiftEnd: null };
+      const tally = tallies.get(userId) ?? { count: 0, firstShiftEnd: null, semesters: {} };
       const shiftEnd = toDate(engagement.get("shiftEnd"));
       tally.count++;
+      if (shiftEnd) {
+        const semester = semesterKey(shiftEnd);
+        tally.semesters[semester] = (tally.semesters[semester] ?? 0) + 1;
+      }
       if (shiftEnd && (!tally.firstShiftEnd || shiftEnd < tally.firstShiftEnd)) {
         tally.firstShiftEnd = shiftEnd;
       }
@@ -73,6 +78,9 @@ const archiveEngagements = async (
       const update: Record<string, unknown> = {
         [`${statsPath}.count`]: FieldValue.increment(tally.count),
       };
+      for (const [semester, count] of Object.entries(tally.semesters)) {
+        update[`${statsPath}.semesters.${semester}`] = FieldValue.increment(count);
+      }
       const storedFirst = toDate(user.get(`${statsPath}.firstShiftEnd`));
       if (tally.firstShiftEnd && (!storedFirst || tally.firstShiftEnd < storedFirst)) {
         update[`${statsPath}.firstShiftEnd`] = Timestamp.fromDate(tally.firstShiftEnd);
@@ -222,8 +230,7 @@ const cleanupPlanningPeriods = async (env: RetentionEnv, cutoff: Date): Promise<
 /**
  * Weekly: deletes shifts, their engagements, events, internal events and shift planning periods
  * (with their responses) that ended or closed more than SHIFT_RETENTION_MONTHS ago. Engagements
- * are counted into the user's archivedShiftStats first so the profile's total shift counter
- * keeps them.
+ * are counted into the user's archivedShiftStats first so the profile's shift counters keep them.
  */
 export const cleanupOldShiftsAndEvents = onSchedule(
   // Mondays at 03:00

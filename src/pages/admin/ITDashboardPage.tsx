@@ -36,7 +36,7 @@ export default function ITDashboardPage() {
     return <Loading />;
   }
 
-  // Data retention deletes shifts and events older than 6 months, which is inside the live
+  // Data retention deletes shifts and events older than 12 months, which is inside the live
   // 12-month window, so the streamed data is close to everything stored. Old records that
   // retention keeps because they are still linked to live ones are not counted.
   const now = new Date();
