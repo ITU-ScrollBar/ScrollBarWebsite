@@ -113,6 +113,10 @@ export const TenderMenu = ({ children }: TenderMenuProps) => {
         key: 'admin/forms',
       });
       adminItems.push({
+        label: 'Form Builder',
+        key: 'admin/formbuilder',
+      });
+      adminItems.push({
         label: 'Drink Submissions',
         key: 'forms/drinks/responses',
       });
