@@ -70,7 +70,7 @@ export const authenticateRequest = async (req: Request, res: Response): Promise<
 
 const hasBoardRole = async (uid: string): Promise<boolean> => {
   const user = (await db.collection('users').doc(uid).get()).data() as Tender | undefined;
-  return Boolean(user?.roles?.includes(Role.BOARD));
+  return Boolean(user?.active !== false && user?.roles?.includes(Role.BOARD));
 };
 
 /**

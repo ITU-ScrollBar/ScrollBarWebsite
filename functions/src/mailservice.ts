@@ -4,6 +4,7 @@ import { marked } from 'marked';
 import * as admin from 'firebase-admin';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { Timestamp } from 'firebase-admin/firestore';
 import { LendingEquipment, Tender, TicketDepartment } from './types/types-file';
 
 // Initialize admin only if not already initialized by another module (prevents "already exists" errors)
@@ -701,7 +702,7 @@ export const sendCustomFormReminders = onSchedule(
     { schedule: 'every 1 hours', region: 'europe-west1', timeZone: 'Europe/Copenhagen', timeoutSeconds: 540 },
     async () => {
         const envName = process.env.VITE_APP_ENV || 'dev';
-        const now = admin.firestore.Timestamp.now();
+        const now = Timestamp.now();
         const due = await db.collection(`env/${envName}/customForms`).where('reminderAt', '<=', now).get();
 
         for (const formDoc of due.docs) {
@@ -711,8 +712,14 @@ export const sendCustomFormReminders = onSchedule(
                 continue;
             }
 
-            // Marked first, so a crash halfway never mails the same tenders twice.
-            await formDoc.ref.update({ reminderSentAt: now });
+            // Claimed in a transaction first, so a crash or a repeated scheduler run never mails twice.
+            const claimed = await db.runTransaction(async (tx) => {
+                const fresh = await tx.get(formDoc.ref);
+                if (fresh.data()?.reminderSentAt) return false;
+                tx.update(formDoc.ref, { reminderSentAt: now });
+                return true;
+            });
+            if (!claimed) continue;
 
             const answered = new Set((await formDoc.ref.collection('responses').select().get()).docs.map((d) => d.id));
             const users = await db.collection('users').get();

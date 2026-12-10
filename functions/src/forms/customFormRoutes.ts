@@ -1,5 +1,6 @@
 import express from 'express';
 import * as admin from 'firebase-admin';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { authenticateBoardMemberRequest, resolveEnv, verifyBearerToken } from '../httpAuth';
 import {
   CUSTOM_FORM_LIMITS as LIMITS,
@@ -19,10 +20,10 @@ const templatesCollection = () =>
   db.collection('env').doc(resolveEnv()).collection('customFormTemplates');
 
 type StoredForm = CustomFormContent & {
-  publishAt: admin.firestore.Timestamp;
-  deadline: admin.firestore.Timestamp;
-  reminderAt?: admin.firestore.Timestamp | null;
-  reminderSentAt?: admin.firestore.Timestamp | null;
+  publishAt: Timestamp;
+  deadline: Timestamp;
+  reminderAt?: Timestamp | null;
+  reminderSentAt?: Timestamp | null;
   deleted?: boolean;
 };
 
@@ -129,9 +130,9 @@ const parseForm = (body: Record<string, unknown>) => {
   return {
     ...content,
     reminderDaysBefore: reminderDays,
-    publishAt: admin.firestore.Timestamp.fromDate(publishAt),
-    deadline: admin.firestore.Timestamp.fromDate(deadline),
-    reminderAt: reminderAt ? admin.firestore.Timestamp.fromDate(reminderAt) : null,
+    publishAt: Timestamp.fromDate(publishAt),
+    deadline: Timestamp.fromDate(deadline),
+    reminderAt: reminderAt ? Timestamp.fromDate(reminderAt) : null,
   };
 };
 
@@ -181,7 +182,7 @@ router.post('/templates', async (req, res) => {
     const ref = await templatesCollection().add({
       name,
       ...content,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
     });
     return res.status(201).json({ id: ref.id });
   } catch (error) {
@@ -208,7 +209,7 @@ router.get('/open', async (req, res) => {
     const uid = await verifyBearerToken(req);
     const tender = await getActiveTender(uid);
     const now = Date.now();
-    const snapshot = await formsCollection().where('deadline', '>', admin.firestore.Timestamp.now()).get();
+    const snapshot = await formsCollection().where('deadline', '>', Timestamp.now()).get();
     const open = snapshot.docs
       .map((d) => ({ id: d.id, data: d.data() as StoredForm }))
       .filter(({ data }) => !data.deleted && data.publishAt.toMillis() <= now)
@@ -262,8 +263,8 @@ router.post('/', async (req, res) => {
       reminderSentAt: null,
       deleted: false,
       createdByRef: db.collection('users').doc(uid),
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
     return res.status(201).json({ id: ref.id });
   } catch (error) {
@@ -281,13 +282,14 @@ router.patch('/:id', async (req, res) => {
     const form = parseForm((req.body ?? {}) as Record<string, unknown>);
     if (typeof form === 'string') return res.status(400).send(form);
 
-    // A moved deadline gets a fresh reminder; an unchanged one keeps its "already sent" mark.
+    // A reminder moved to a time still ahead goes out again; otherwise an edit never re-sends it.
     const previousReminderAt = (existing.data() as StoredForm).reminderAt?.toMillis() ?? null;
-    const reminderMoved = (form.reminderAt?.toMillis() ?? null) !== previousReminderAt;
+    const nextReminderAt = form.reminderAt?.toMillis() ?? null;
+    const reminderMoved = nextReminderAt !== previousReminderAt && (nextReminderAt ?? 0) > Date.now();
     await ref.update({
       ...form,
       ...(reminderMoved ? { reminderSentAt: null } : {}),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
     return res.status(200).json({ ok: true });
   } catch (error) {
@@ -301,7 +303,7 @@ router.delete('/:id', async (req, res) => {
     if (!(await authenticateBoardMemberRequest(req, res))) return;
     const ref = formsCollection().doc(req.params.id);
     if (!(await ref.get()).exists) return res.status(404).send('Form not found');
-    await ref.update({ deleted: true, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    await ref.update({ deleted: true, updatedAt: FieldValue.serverTimestamp() });
     return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('Custom form delete error', error);
@@ -330,7 +332,7 @@ router.get('/:id/responses', async (req, res) => {
         id: d.id,
         answers: data.answers ?? {},
         respondentName: userRef ? names.get(userRef.id) || 'Unknown tender' : undefined,
-        submittedAtMs: (data.submittedAt as admin.firestore.Timestamp | undefined)?.toMillis(),
+        submittedAtMs: (data.submittedAt as Timestamp | undefined)?.toMillis(),
       };
     });
     return res.status(200).json({ responses });
@@ -382,7 +384,7 @@ router.post('/:id/responses', async (req, res) => {
 
     const answers = parseAnswers(data.questions ?? [], req.body?.answers);
     if (typeof answers === 'string') return res.status(400).send(answers);
-    const submittedAt = admin.firestore.FieldValue.serverTimestamp();
+    const submittedAt = FieldValue.serverTimestamp();
 
     if (data.visibility === 'internal') {
       if (!(await getActiveTender(uid)) || !uid) return res.status(401).send('Sign in to answer this form');
