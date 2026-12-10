@@ -153,7 +153,8 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
           .describe('image answers (photo uploads) work on internal forms only'),
         required: z.boolean().default(false),
         options: z.array(z.string()).optional().describe('Choice questions only'),
-        scaleMax: z.union([z.literal(5), z.literal(10)]).optional().describe('Rating questions only: the scale runs 1 to this. Default 5'),
+        scaleMin: z.number().int().optional().describe('Rating questions only: lowest value, -100 to 100. Default 1'),
+        scaleMax: z.number().int().optional().describe('Rating questions only: highest value, -100 to 100, above scaleMin. Default 5'),
       })).min(1),
       publishAt: z.string().describe('ISO date-time the form opens, e.g. 2026-12-31T18:00:00Z. Use the current time to open it now'),
       deadline: z.string().describe('ISO date-time the form closes'),
@@ -173,6 +174,7 @@ const buildServer = (access: McpAccess, origin: string): McpServer => {
       questions: input.questions.map((q, i) => ({
         ...q,
         id: q.id ?? `auto-${i + 1}`,
+        scaleMin: q.type === 'rating' ? q.scaleMin ?? 1 : undefined,
         scaleMax: q.type === 'rating' ? q.scaleMax ?? 5 : undefined,
       })),
     }, access.uid);

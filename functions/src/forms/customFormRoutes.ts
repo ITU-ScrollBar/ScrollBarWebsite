@@ -81,8 +81,14 @@ export const parseContent = (body: Record<string, unknown>): CustomFormContent |
       question.options = options;
     }
     if (question.type === 'rating') {
-      if (raw.scaleMax !== 5 && raw.scaleMax !== 10) return `"${label}" needs a scale of 5 or 10`;
-      question.scaleMax = raw.scaleMax;
+      const min = raw.scaleMin ?? 1;
+      const max = raw.scaleMax;
+      const inRange = (n: unknown) => Number.isInteger(n) && Math.abs(n as number) <= LIMITS.ratingBound;
+      if (!inRange(min) || !inRange(max) || (min as number) >= (max as number)) {
+        return `"${label}" needs whole-number bounds from -${LIMITS.ratingBound} to ${LIMITS.ratingBound}, lower below upper`;
+      }
+      question.scaleMin = min as number;
+      question.scaleMax = max as number;
     }
     // Signed-out visitors can't upload files, so image answers are for internal forms only.
     if (question.type === 'image' && body.visibility !== 'internal') return `"${label}": image answers need an internal form`;
@@ -126,8 +132,10 @@ export const parseAnswers = (
         if (question.required) return `"${question.label}" is required`;
         continue;
       }
-      if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > (question.scaleMax ?? 5)) {
-        return `"${question.label}" must be a rating from 1 to ${question.scaleMax ?? 5}`;
+      const min = question.scaleMin ?? 1;
+      const max = question.scaleMax ?? 5;
+      if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+        return `"${question.label}" must be a rating from ${min} to ${max}`;
       }
       answers[question.id] = value as number;
       continue;

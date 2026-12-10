@@ -13,10 +13,8 @@ const { Title, Paragraph, Text } = Typography;
 
 const renderField = (formId: string, question: CustomFormQuestion, disabled: boolean) => {
   switch (question.type) {
-    case "rating": {
-      const max = question.scaleMax ?? 5;
-      return <RatingInput max={max} disabled={disabled} />;
-    }
+    case "rating":
+      return <RatingInput min={question.scaleMin ?? 1} max={question.scaleMax ?? 5} disabled={disabled} />;
     case "image":
       return <ImageAnswerInput formId={formId} questionId={question.id} disabled={disabled} />;
     case "long_text":
@@ -42,11 +40,13 @@ const renderField = (formId: string, question: CustomFormQuestion, disabled: boo
   }
 };
 
-// The slider rests at 1 before anyone touches it, so say whether a rating has actually been picked.
-const RatingInput = ({ max, disabled, value, onChange }: { max: number; disabled: boolean; value?: number; onChange?: (v: number) => void }) => (
+// The slider rests at its minimum before anyone touches it, so say whether a rating has actually been picked.
+const RatingInput = ({ min, max, disabled, value, onChange }: { min: number; max: number; disabled: boolean; value?: number; onChange?: (v: number) => void }) => (
   <div style={{ maxWidth: 400 }}>
-    <Slider min={1} max={max} marks={{ 1: "1", [max]: String(max) }} disabled={disabled} value={value ?? 1} onChange={onChange} />
-    <Text type={value ? undefined : "secondary"}>{value ? `Your rating: ${value} of ${max}` : "Not rated yet: drag or click the slider"}</Text>
+    <Slider min={min} max={max} marks={{ [min]: String(min), [max]: String(max) }} disabled={disabled} value={value ?? min} onChange={onChange} />
+    <Text type={value === undefined ? "secondary" : undefined}>
+      {value === undefined ? "Not rated yet: drag or click the slider" : `Your rating: ${value} (${min} to ${max})`}
+    </Text>
   </div>
 );
 

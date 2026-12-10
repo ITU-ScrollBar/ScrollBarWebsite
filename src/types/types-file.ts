@@ -482,8 +482,9 @@ export interface CustomFormQuestion {
   type: CustomFormQuestionType;
   required: boolean;
   options?: string[];
-  // Rating questions only: the slider runs from 1 to this.
-  scaleMax?: 5 | 10;
+  // Rating questions only: the slider's bounds. Older forms have no scaleMin and start at 1.
+  scaleMin?: number;
+  scaleMax?: number;
 }
 
 /** The part of a form a template stores and the builder edits. */
@@ -535,4 +536,5 @@ export const CUSTOM_FORM_LIMITS = {
   maxResponsesMax: 10000,
   targetTeamsMax: 50,
   imageMaxBytes: 5 * 1024 * 1024,
+  ratingBound: 100,
 } as const;
