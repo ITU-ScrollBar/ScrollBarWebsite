@@ -19,6 +19,7 @@ import updateLocale from 'dayjs/plugin/updateLocale';
 // Everything except the landing page is split out so "/" only downloads what it renders.
 const ApplyPage = lazy(() => import("./pages/ApplyPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
+const ConnectAiPage = lazy(() => import("./pages/ConnectAiPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const loadProtectedRoutes = () => import("./routes/ProtectedRoutes");
 const loadTenderMenu = () => import("./components/HomePage/TenderMenu");
@@ -102,6 +103,7 @@ function App() {
                   {/* --- Public Routes --- */}
                   <Route path="/" element={<HomePage />} />
                   <Route path="/login" element={<LoginPage />} />
+                  <Route path="/connect-ai" element={<ConnectAiPage />} />
                   <Route path="/register" element={<Register />} />
                   <Route path="/apply" element={<ApplyPage />} />
                   <Route path="/events" element={<EventProvider><EventsPage /></EventProvider>} /> 

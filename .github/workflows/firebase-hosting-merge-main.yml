@@ -64,7 +64,7 @@ jobs:
     name: Build and deploy to Firebase Hosting
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
-    needs: migrate
+    needs: deploy_functions
     env:
       HTTPS: "true"
       VITE_APP_FIREBASE_API_KEY: '${{ secrets.FIREBASE_API_KEY }}'
@@ -99,7 +99,7 @@ jobs:
     name: Deploy Cloud Functions
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
-    needs: build_and_deploy
+    needs: migrate
     env:
       VITE_APP_ENV: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
     steps:

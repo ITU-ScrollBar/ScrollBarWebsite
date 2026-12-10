@@ -42,7 +42,7 @@ type StoredLendingRequest = {
   updatedAt?: admin.firestore.Timestamp;
 };
 
-const lendingCollection = () =>
+export const lendingCollection = () =>
   db.collection('env').doc(resolveEnv()).collection('lendingRequests');
 
 const parseDate = (value: unknown): Date | null => {
@@ -67,7 +67,7 @@ export const deriveLendingStatus = (
   return approvedByUids.length >= LENDING_REQUIRED_APPROVALS ? 'approved' : 'pending';
 };
 
-const mapLendingRequest = (requestDoc: admin.firestore.QueryDocumentSnapshot) => {
+export const mapLendingRequest = (requestDoc: admin.firestore.QueryDocumentSnapshot) => {
   const data = requestDoc.data() as StoredLendingRequest;
   const approvedByUids = Array.isArray(data.approvedByUids)
     ? data.approvedByUids.filter((uid): uid is string => typeof uid === 'string')
