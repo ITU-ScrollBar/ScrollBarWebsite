@@ -22,7 +22,7 @@ export const RETENTION_ENVS: RetentionEnv[] = IS_PROD_BUILD ? ["prod", "dev"] : 
 // Every env that can hold references to a (global) user.
 export const ALL_ENVS: RetentionEnv[] = ["prod", "dev"];
 
-export const SHIFT_RETENTION_MONTHS = 6;
+export const SHIFT_RETENTION_MONTHS = 12;
 export const USER_INACTIVITY_MONTHS = 14;
 
 export const SCHEDULE_OPTIONS = {

@@ -17,16 +17,14 @@ import RoleTag from "../../components/RoleTag";
 import { useTeamContext } from "../../contexts/TeamContext";
 import { useShiftPlanningContext } from "../../contexts/ShiftPlanningContext";
 import { filterOpenPeriodsForUser } from "../../firebase/api/shiftPlanning";
+import { ProfileShiftStats } from "../../firebase/api/engagements";
 
 export default function Profile() {
   const navigate = useNavigate();
   const { loading, currentUser } = useAuth();
   const { getProfileData } = useEngagementContext({ stream: false });
   const { periodState, loadUserResponse } = useShiftPlanningContext();
-  const [userData, setUserData] = useState<{
-    firstShift: Date | null;
-    shiftCount: number | null;
-  } | null>(null);
+  const [userData, setUserData] = useState<ProfileShiftStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [statsFailed, setStatsFailed] = useState(false);
   const [hasPendingPlanningSubmission, setHasPendingPlanningSubmission] = useState(false);
@@ -217,6 +215,17 @@ export default function Profile() {
                   ) : (
                     <>
                       <Text>Total shifts: {userProfile.totalShifts}</Text>
+                      {userData?.semesters.map(([key, count]) => {
+                        const [year, half] = key.split("-");
+                        return (
+                          <Text key={key} type="secondary">
+                            {half === "spring" ? "Spring" : "Autumn"} {year}: {count}
+                          </Text>
+                        );
+                      })}
+                      {!!userData?.earlier && (
+                        <Text type="secondary">Earlier: {userData.earlier}</Text>
+                      )}
                       <Text>Member since: {userProfile.memberSince}</Text>
                     </>
                   )}

@@ -182,9 +182,20 @@ export type Tender = {
 
 // Engagements removed by data retention, kept as totals so the profile's shift counter survives.
 export interface ArchivedShiftStats {
+  // Lifetime total, including shifts deleted before per-semester counting began.
   count: number;
   firstShiftEnd?: Date;
+  // Keyed by semesterKey(). Sums to count minus the shifts deleted before this existed.
+  semesters?: Record<string, number>;
 }
+
+// "2026-spring" (January to July) or "2026-autumn" (August to December), in Danish time.
+export const semesterKey = (date: Date): string => {
+  const [month, year] = date
+    .toLocaleString('en-US', { timeZone: 'Europe/Copenhagen', year: 'numeric', month: 'numeric' })
+    .split('/');
+  return `${year}-${Number(month) <= 7 ? 'spring' : 'autumn'}`;
+};
 
 export type Invite = {
   id: string;
