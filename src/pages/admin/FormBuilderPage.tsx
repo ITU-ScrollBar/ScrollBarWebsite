@@ -23,7 +23,7 @@ export default function FormBuilderPage() {
 
   const edit = (draft: FormDraft) => setEditing({ key: Date.now(), draft });
 
-  const applyTemplate = ({ title, description, visibility, questions, reminderDaysBefore }: CustomFormTemplate) => {
+  const applyTemplate = ({ title, description, visibility, questions, reminderDaysBefore, maxResponses, targetTeamIds }: CustomFormTemplate) => {
     setPickingTemplate(false);
     // Fresh question ids, so answers to the new form never share keys with another form's.
     edit({
@@ -32,6 +32,9 @@ export default function FormBuilderPage() {
       description,
       visibility,
       reminderDaysBefore,
+      // Templates saved before these settings existed lack them.
+      maxResponses: maxResponses ?? 0,
+      targetTeamIds: targetTeamIds ?? [],
       questions: questions.map((q) => ({ ...q, id: crypto.randomUUID() })),
     });
   };
@@ -64,8 +67,8 @@ export default function FormBuilderPage() {
         <FormsTable
           forms={forms}
           loading={loading}
-          onEdit={({ id, title, description, visibility, questions, reminderDaysBefore, publishAt, deadline }) =>
-            edit({ id, title, description, visibility, questions, reminderDaysBefore, publishAt, deadline })
+          onEdit={({ id, title, description, visibility, questions, reminderDaysBefore, maxResponses, targetTeamIds, publishAt, deadline }) =>
+            edit({ id, title, description, visibility, questions, reminderDaysBefore, maxResponses, targetTeamIds, publishAt, deadline })
           }
           onShowResponses={setViewing}
           onDelete={remove}

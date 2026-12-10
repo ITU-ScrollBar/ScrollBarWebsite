@@ -725,6 +725,9 @@ export const sendCustomFormReminders = onSchedule(
             const users = await db.collection('users').get();
             const recipients = users.docs
                 .filter((u) => !answered.has(u.id) && u.data().active !== false && u.data().email)
+                // A team-targeted form only reminds members of those teams.
+                .filter((u) => !form.targetTeamIds?.length
+                    || form.targetTeamIds.some((id: string) => (u.data().teamIds ?? []).includes(id)))
                 .map((u) => u.data() as Tender);
 
             const title = String(form.title ?? '').replace(/\s+/g, ' ');

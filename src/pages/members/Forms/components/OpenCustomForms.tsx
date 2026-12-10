@@ -37,6 +37,7 @@ export default function OpenCustomForms() {
                 Deadline {dayjs(form.deadline).format("DD-MM-YYYY HH:mm")}
               </Text>
               {/* External answers are anonymous, so only internal forms know if you answered. */}
+              {form.isFull && !form.answered && <Tag style={{ marginTop: 8 }}>Full</Tag>}
               {form.visibility === "internal" && (
                 <Tag color={form.answered ? "green" : "gold"} style={{ marginTop: 8 }}>
                   {form.answered ? "Answered" : "Not answered"}

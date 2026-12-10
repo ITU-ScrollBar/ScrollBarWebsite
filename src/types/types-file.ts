@@ -465,7 +465,13 @@ export interface AnonymousFeedbackCreateParams {
 
 // --- Board-built forms (custom forms) ---
 
-export type CustomFormQuestionType = "short_text" | "long_text" | "single_choice" | "multiple_choice";
+export type CustomFormQuestionType =
+  | "short_text"
+  | "long_text"
+  | "single_choice"
+  | "multiple_choice"
+  | "rating"
+  | "image";
 
 // internal: only signed-in tenders can see and answer it. external: anyone with the link.
 export type CustomFormVisibility = "internal" | "external";
@@ -476,6 +482,8 @@ export interface CustomFormQuestion {
   type: CustomFormQuestionType;
   required: boolean;
   options?: string[];
+  // Rating questions only: the slider runs from 1 to this.
+  scaleMax?: 5 | 10;
 }
 
 /** The part of a form a template stores and the builder edits. */
@@ -486,6 +494,10 @@ export interface CustomFormContent {
   questions: CustomFormQuestion[];
   // 0 = no reminder. Only internal forms send one, to tenders who haven't answered.
   reminderDaysBefore: 0 | 1 | 2;
+  // 0 = no limit. Otherwise the form closes once it has this many answers.
+  maxResponses: number;
+  // Internal forms only. Empty = every tender; otherwise only members of these teams.
+  targetTeamIds: string[];
 }
 
 export interface CustomForm extends CustomFormContent {
@@ -494,6 +506,7 @@ export interface CustomForm extends CustomFormContent {
   deadline: Date;
   responseCount?: number;
   reminderSentAt?: Date;
+  isFull?: boolean;
 }
 
 export interface CustomFormTemplate extends CustomFormContent {
@@ -501,7 +514,8 @@ export interface CustomFormTemplate extends CustomFormContent {
   name: string;
 }
 
-export type CustomFormAnswers = Record<string, string | string[]>;
+// Image answers hold the uploaded file's storage path; rating answers are numbers.
+export type CustomFormAnswers = Record<string, string | string[] | number>;
 
 export interface CustomFormResponse {
   id: string;
@@ -518,4 +532,7 @@ export const CUSTOM_FORM_LIMITS = {
   optionsMax: 30,
   optionMax: 200,
   answerMax: 5000,
+  maxResponsesMax: 10000,
+  targetTeamsMax: 50,
+  imageMaxBytes: 5 * 1024 * 1024,
 } as const;

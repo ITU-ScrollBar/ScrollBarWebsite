@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App as AntdApp, Button, DatePicker, Drawer, Input, Modal, Radio, Select, Space, Typography } from "antd";
+import { App as AntdApp, Button, DatePicker, Drawer, Input, InputNumber, Modal, Radio, Select, Space, Typography } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../../../../firebase/api/customForms";
 import { CUSTOM_FORM_LIMITS, CustomFormQuestion } from "../../../../types/types-file";
 import { useWindowSize } from "../../../../hooks/useWindowSize";
+import { useTeamContext } from "../../../../contexts/TeamContext";
 import QuestionEditor from "./QuestionEditor";
 
 const { Text } = Typography;
@@ -29,6 +30,8 @@ export const emptyDraft = (): FormDraft => ({
   visibility: "internal",
   questions: [newQuestion()],
   reminderDaysBefore: 0,
+  maxResponses: 0,
+  targetTeamIds: [],
   publishAt: new Date(),
   deadline: dayjs().add(7, "day").startOf("hour").toDate(),
 });
@@ -46,6 +49,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplateSaved }: FormEditorDrawerProps) {
   const { message, notification } = AntdApp.useApp();
   const { isMobile } = useWindowSize();
+  const { teamState } = useTeamContext();
   const [draft, setDraft] = useState<FormDraft>(initial);
   const [saving, setSaving] = useState(false);
   const [templateName, setTemplateName] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplate
 
   const saveTemplate = async () => {
     try {
-      const { title, description, visibility, questions, reminderDaysBefore } = draft;
+      const { title, description, visibility, questions, reminderDaysBefore, maxResponses, targetTeamIds } = draft;
       await createCustomFormTemplate({
         name: templateName?.trim() ?? "",
         title,
@@ -87,6 +91,8 @@ export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplate
         visibility,
         questions,
         reminderDaysBefore,
+        maxResponses,
+        targetTeamIds,
       });
       message.success("Template saved");
       setTemplateName(null);
@@ -132,7 +138,12 @@ export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplate
           <br />
           <Radio.Group
             value={draft.visibility}
-            onChange={(e) => update({ visibility: e.target.value, ...(e.target.value === "external" ? { reminderDaysBefore: 0 } : {}) })}
+            onChange={(e) =>
+              update({
+                visibility: e.target.value,
+                ...(e.target.value === "external" ? { reminderDaysBefore: 0, targetTeamIds: [] } : {}),
+              })
+            }
             options={[
               { value: "internal", label: "Internal (signed-in tenders)" },
               { value: "external", label: "External (everyone with the link)" },
@@ -186,6 +197,41 @@ export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplate
           )}
         </div>
 
+        {draft.visibility === "internal" && (
+          <div>
+            <Text strong>Teams</Text>
+            <Select
+              mode="multiple"
+              allowClear
+              style={{ width: "100%" }}
+              placeholder="All tenders"
+              value={draft.targetTeamIds}
+              onChange={(targetTeamIds: string[]) => update({ targetTeamIds })}
+              options={teamState.teams.map((team) => ({ value: team.id, label: team.name }))}
+              optionFilterProp="label"
+            />
+            <Text type="secondary" style={{ display: "block" }}>
+              Only members of these teams see the form and get the reminder. Leave empty for everyone.
+            </Text>
+          </div>
+        )}
+
+        <div>
+          <Text strong>Close after this many answers</Text>
+          <br />
+          <InputNumber
+            min={0}
+            max={CUSTOM_FORM_LIMITS.maxResponsesMax}
+            precision={0}
+            placeholder="No limit"
+            value={draft.maxResponses || null}
+            onChange={(value) => update({ maxResponses: value ?? 0 })}
+          />
+          <Text type="secondary" style={{ display: "block" }}>
+            Leave empty for no limit. The deadline still applies.
+          </Text>
+        </div>
+
         <Text strong>Questions</Text>
         {draft.questions.map((question, index) => (
           <QuestionEditor
@@ -193,6 +239,7 @@ export default function FormEditorDrawer({ initial, onClose, onSaved, onTemplate
             question={question}
             index={index}
             count={draft.questions.length}
+            allowImage={draft.visibility === "internal"}
             onChange={(next) => setQuestion(index, next)}
             onMove={(offset) => moveQuestion(index, offset)}
             onRemove={() => update({ questions: draft.questions.filter((_, i) => i !== index) })}

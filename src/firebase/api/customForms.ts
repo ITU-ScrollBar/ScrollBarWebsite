@@ -5,7 +5,8 @@ import {
   CustomFormResponse,
   CustomFormTemplate,
 } from "../../types/types-file";
-import { callCalendarFunction } from "./common";
+import { auth } from "../index";
+import { calendarFunctionUrl, callCalendarFunction } from "./common";
 
 const basePath = "/customForms";
 
@@ -119,3 +120,29 @@ export const deleteCustomFormTemplate = (id: string) =>
     method: "DELETE",
     failureMessage: "Failed to delete template",
   });
+
+// The function opens an upload session for the image, then the browser sends the file straight to it.
+export const uploadCustomFormImage = async (formId: string, questionId: string, file: File): Promise<string> => {
+  const { path, uploadUrl } = await callCalendarFunction<{ path: string; uploadUrl: string }>(
+    `${basePath}/${formId}/uploads`,
+    {
+      method: "POST",
+      body: { questionId, contentType: file.type, size: file.size },
+      failureMessage: "Failed to start the upload",
+    }
+  );
+  const response = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+  if (!response.ok) throw new Error("Uploading the image failed. Please try again.");
+  return path;
+};
+
+/** Loads an answer's image for the board as an object URL; revoke it when done. */
+export const fetchCustomFormImage = async (formId: string, path: string): Promise<string> => {
+  await auth.authStateReady();
+  const token = await auth.currentUser?.getIdToken();
+  const response = await fetch(`${calendarFunctionUrl}${basePath}/${formId}/files?path=${encodeURIComponent(path)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error("Failed to load the image");
+  return URL.createObjectURL(await response.blob());
+};
