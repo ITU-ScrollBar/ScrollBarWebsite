@@ -33,6 +33,8 @@ const db = admin.firestore();
   const redirectUri = 'https://claude.ai/api/mcp/auth_callback';
   const client = await (await fetch(`${base}/mcp/register`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' },
     body: JSON.stringify({ redirect_uris: [redirectUri], client_name: 'Claude', token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'] }) })).json();
+  r = await fetch(`${base}/mcp/register`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['https://evil.example/cb'], client_name: 'Claude' }) });
+  assert.equal(r.status, 400); console.log('unknown redirect host refused');
   console.log('client', client.client_id, !!client.client_secret, client.client_secret_expires_at);
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');

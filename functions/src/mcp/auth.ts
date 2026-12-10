@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import * as admin from 'firebase-admin';
 import type { OAuthServerProvider } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { OAuthClientInformationFull, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
-import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { InvalidClientMetadataError, InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { resolveEnv } from '../httpAuth';
 import { Role } from '../types/types-file';
 
@@ -122,6 +122,14 @@ export const approveAuthRequest = async (requestId: string, uid: string): Promis
   return redirect.href;
 };
 
+// Only known AI tools may register, so a phishing link can't send an admin's approval to an attacker's site.
+const ALLOWED_REDIRECT_HOSTS = new Set(['claude.ai', 'claude.com', 'chatgpt.com']);
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const isAllowedRedirect = (uri: string) => {
+  const { protocol, hostname } = new URL(uri);
+  return (protocol === 'https:' && ALLOWED_REDIRECT_HOSTS.has(hostname)) || (protocol === 'http:' && LOOPBACK_HOSTS.has(hostname));
+};
+
 // shortcut: expired grants and auth requests are only deleted when used; add a Firestore TTL policy on expiresAt if they pile up.
 export const provider: OAuthServerProvider = {
   clientsStore: {
@@ -129,6 +137,9 @@ export const provider: OAuthServerProvider = {
       (await envCollection('mcpClients').doc(clientId).get()).data() as OAuthClientInformationFull | undefined,
     registerClient: async (client) => {
       const full = client as OAuthClientInformationFull;
+      if (!full.redirect_uris.every(isAllowedRedirect)) {
+        throw new InvalidClientMetadataError('Only Claude, ChatGPT and local apps can connect to ScrollBar');
+      }
       // JSON round trip drops undefined fields, which Firestore refuses.
       await envCollection('mcpClients').doc(full.client_id).set(JSON.parse(JSON.stringify(full)));
       return full;
