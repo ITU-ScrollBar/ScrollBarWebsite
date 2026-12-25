@@ -8,6 +8,8 @@ ScrollBar website: a React 19 + TypeScript + Vite + Ant Design SPA on Firebase (
 
 Root uses Yarn v1 (`yarn@1.22.22`); CI runs Node 22.
 
+Both `yarn.lock` files (root and `functions/`) are committed, and CI installs with `--frozen-lockfile`. After changing a `package.json`, run `yarn install` in that folder and commit its `yarn.lock`. Don't use `npm install`: it doesn't apply `resolutions`.
+
 ```bash
 yarn install
 yarn dev            # Vite dev server on http://localhost:3000
