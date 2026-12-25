@@ -9,7 +9,7 @@ Small, focused Firebase Cloud Functions that power the Calendar backend for the 
 - A Firebase project with Firestore and Cloud Functions enabled
 
 ## Quick setup
-1. `npm install` or `yarn install` to install dependencies for this project
+1. `yarn install` to install dependencies for this project (npm does not apply `resolutions`)
 
 2. Configure firebase project by navigating to [Firebase Service accounts](https://console.firebase.google.com/u/0/project/_/settings/serviceaccounts/adminsdk)
 
