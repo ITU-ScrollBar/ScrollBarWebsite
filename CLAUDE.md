@@ -72,6 +72,7 @@ Shift plan generation (`functions/src/shiftPlanning/`, which includes a max-flow
 ### CI/CD (`.github/workflows`)
 
 - Push to `main` deploys prod; push to `dev` deploys dev. The steps run in order: lint → migrate → build and deploy functions → build and deploy Hosting (functions first, so Hosting rewrites to a new function resolve).
+- PRs to `main` run `check.yml`: lint, website build and functions build, with no secrets.
 - PRs targeting branches other than `main` get a Hosting preview channel built with `VITE_APP_ENV=dev`.
 - `public/assets/` holds old build output. Don't edit it unless the task is about build artifacts.
 

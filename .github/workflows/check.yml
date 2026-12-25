@@ -1,0 +1,43 @@
+name: Check PR
+on:
+  pull_request:
+    branches:
+      - main
+# Runs unreviewed code, so it must never use secrets or write access.
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack and pin Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - name: Install website packages
+        run: yarn install --frozen-lockfile
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Build website
+        run: yarn build
+
+      - name: Install functions packages
+        working-directory: ./functions
+        run: yarn install --frozen-lockfile
+
+      - name: Build functions
+        working-directory: ./functions
+        run: yarn build
