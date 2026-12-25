@@ -75,6 +75,13 @@ const departmentLabel: Record<TicketDepartment, string> = {
   [TicketDepartment.IT]: "IT",
 };
 
+// The agent dashboard only runs on the developer's own computer until it is hosted.
+const AGENT_DASHBOARD_URL = "http://localhost:4000";
+
+// Leaves out who submitted the ticket. After the # so the text isn't sent to or logged by a server.
+const startAgentUrl = ({ title, description }: Ticket) =>
+  `${AGENT_DASHBOARD_URL}/new#${new URLSearchParams({ title, text: description })}`;
+
 const formatDate = (value?: Date) => {
   if (!value) {
     return "-";
@@ -97,6 +104,9 @@ export default function TicketDashboardPage() {
   // Developers only get IT tickets from the server, and can't re-department or delete them.
   const canSeeAllTickets = Boolean(
     currentUser?.isAdmin || currentUser?.roles?.includes(Role.BOARD)
+  );
+  const canStartAgent = Boolean(
+    currentUser?.isAdmin || currentUser?.roles?.includes(Role.DEVELOPER)
   );
   const [selectedDepartment, setSelectedDepartment] =
     useState<DepartmentFilter>("all");
@@ -483,6 +493,18 @@ export default function TicketDashboardPage() {
                   {selectedTicket.description || "No description"}
                 </div>
               </div>
+
+              {canStartAgent && selectedTicket.department === TicketDepartment.IT ? (
+                <div>
+                  <Button href={startAgentUrl(selectedTicket)} target="_blank" rel="noreferrer">
+                    Start agent
+                  </Button>
+                  <Text type="secondary" style={{ display: "block", marginTop: 8 }}>
+                    Opens the agent dashboard, which must be running on this computer. Images
+                    are not included.
+                  </Text>
+                </div>
+              ) : null}
 
               {selectedTicket.imageUrls?.length ? (
                 <div>
