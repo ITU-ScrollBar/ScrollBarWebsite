@@ -690,8 +690,7 @@ export const sendLendingRequestApprovedEmail = onDocumentUpdated(
     }
 );
 
-// Tells the board about a new comment on a lending request. Approvals, declines and comment
-// deletions update the same document, so only a comment id that wasn't there before sends mail.
+// Mails the board only for a new comment id; other updates to the request send nothing.
 export const sendLendingRequestCommentEmail = onDocumentUpdated(
     { document: 'env/{_env}/lendingRequests/{requestId}', region: 'europe-west1' },
     async (event: any) => {
