@@ -31,6 +31,7 @@ export const sendShiftGrabbedConfirmation = mailservice.sendShiftGrabbedConfirma
 export const sendTicketCreatedEmail = mailservice.sendTicketCreatedEmail;
 export const sendLendingRequestCreatedEmail = mailservice.sendLendingRequestCreatedEmail;
 export const sendLendingRequestApprovedEmail = mailservice.sendLendingRequestApprovedEmail;
+export const sendLendingRequestCommentEmail = mailservice.sendLendingRequestCommentEmail;
 export const sendAnonymousFeedbackCreatedEmail = mailservice.sendAnonymousFeedbackCreatedEmail;
 export const sendCustomFormReminders = mailservice.sendCustomFormReminders;
 export const resetUserMail = adminChangeUserEmail;
