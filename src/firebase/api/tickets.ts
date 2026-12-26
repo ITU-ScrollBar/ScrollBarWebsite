@@ -1,6 +1,12 @@
 import { auth } from "..";
 import { storage } from "../index";
 import { getExtension } from "./common";
+import {
+  CommentHttpResponse,
+  addFormComment,
+  deleteFormComment,
+  mapComments,
+} from "./formComments";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import {
   Ticket,
@@ -111,6 +117,7 @@ type ListTicketsHttpResponse = {
     createdByUid?: string;
     assigneeUid?: string;
     linkedTicketIds?: string[];
+    comments?: CommentHttpResponse[];
     createdAtMs?: number;
     updatedAtMs?: number;
   }[];
@@ -152,6 +159,7 @@ export const listTickets = async (): Promise<(Ticket & { key: string })[]> => {
     createdByUid: ticket.createdByUid,
     assigneeUid: ticket.assigneeUid,
     linkedTicketIds: ticket.linkedTicketIds ?? [],
+    comments: mapComments(ticket.comments),
     createdAt: ticket.createdAtMs ? new Date(ticket.createdAtMs) : undefined,
     updatedAt: ticket.updatedAtMs ? new Date(ticket.updatedAtMs) : undefined,
   }));
@@ -221,3 +229,8 @@ export const deleteTicket = async (id: string): Promise<void> => {
     throw new Error(errorText || "Failed to delete ticket");
   }
 };
+
+export const addTicketComment = (id: string, body: string) => addFormComment("/tickets", id, body);
+
+export const deleteTicketComment = (id: string, commentId: string) =>
+  deleteFormComment("/tickets", id, commentId);

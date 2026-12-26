@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  addTicketComment,
   createTicket,
   deleteTicket as deleteTicketInDb,
+  deleteTicketComment,
   listTickets,
   updateTicket as updateTicketInDb,
   updateTicketStatus as updateTicketStatusInDb,
@@ -106,9 +108,21 @@ const useTickets = ({ autoLoad = true }: UseTicketsOptions = {}) => {
     await loadTickets(true);
   };
 
+  const addComment = async (id: string, body: string) => {
+    await addTicketComment(id, body);
+    await loadTickets(true);
+  };
+
+  const deleteComment = async (id: string, commentId: string) => {
+    await deleteTicketComment(id, commentId);
+    await loadTickets(true);
+  };
+
   return {
     ticketState,
+    addComment,
     addTicket,
+    deleteComment,
     deleteTicket,
     updateTicket,
     updateTicketStatus,

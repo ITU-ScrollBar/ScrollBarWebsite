@@ -11,7 +11,7 @@ import {
   lendingStatusColors,
   lendingStatusLabels,
 } from "../../../../utils/formResponses";
-import { TenderLookup, tenderName } from "../types";
+import { TenderLookup, tenderName } from "../../../../utils/tenderLookup";
 import LendingRequestDetails from "./LendingRequestDetails";
 
 const { Text } = Typography;

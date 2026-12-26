@@ -17,7 +17,9 @@ import {
   Tag,
   Typography,
 } from "antd";
+import { CommentOutlined } from "@ant-design/icons";
 import { Content } from "antd/es/layout/layout";
+import CommentThread from "../../components/CommentThread";
 import { Loading } from "../../components/Loading";
 import { useAuth } from "../../contexts/AuthContext";
 import { useTenderContext } from "../../contexts/TenderContext";
@@ -30,6 +32,7 @@ import {
   TicketRequestType,
   TicketStatus,
 } from "../../types/types-file";
+import { TenderLookup } from "../../utils/tenderLookup";
 
 const { Title, Text } = Typography;
 
@@ -78,9 +81,8 @@ const departmentLabel: Record<TicketDepartment, string> = {
 // Where the agent dashboard is hosted. It asks for a sign-in and keeps the ticket meanwhile.
 const AGENT_DASHBOARD_URL = "https://agent-dashboard-qhk5.onrender.com";
 
-// Leaves out who submitted the ticket. After the # so the text isn't sent to or logged by a server.
-const startAgentUrl = ({ title, description }: Ticket) =>
-  `${AGENT_DASHBOARD_URL}/new#${new URLSearchParams({ title, text: description })}`;
+// Only the id: the dashboard fetches the text itself (functions/src/agentRoutes.ts), and comments on the ticket.
+const startAgentUrl = ({ id }: Ticket) => `${AGENT_DASHBOARD_URL}/new?ticket=${id}`;
 
 const formatDate = (value?: Date) => {
   if (!value) {
@@ -98,7 +100,8 @@ const formatDate = (value?: Date) => {
 
 export default function TicketDashboardPage() {
   const { message } = AntdApp.useApp();
-  const { ticketState, deleteTicket, updateTicket, updateTicketStatus } = useTickets();
+  const { ticketState, addComment, deleteComment, deleteTicket, updateTicket, updateTicketStatus } =
+    useTickets();
   const { tenderState } = useTenderContext();
   const { currentUser } = useAuth();
   // Developers only get IT tickets from the server, and can't re-department or delete them.
@@ -156,6 +159,14 @@ export default function TicketDashboardPage() {
   const tenderByUid = useMemo(() => {
     return new Map(tenderState.tenders.map((tender) => [tender.uid, tender]));
   }, [tenderState.tenders]);
+
+  const tenders = useMemo<TenderLookup>(
+    () => ({
+      resolve: (uid) => (uid ? tenderByUid.get(uid) ?? null : null),
+      isLoaded: tenderState.isLoaded,
+    }),
+    [tenderByUid, tenderState.isLoaded]
+  );
 
   const ticketById = useMemo(
     () => new Map(ticketState.tickets.map((ticket) => [ticket.id, ticket])),
@@ -451,6 +462,9 @@ export default function TicketDashboardPage() {
                                 {tenderByUid.get(ticket.assigneeUid)?.displayName ?? "Assigned"}
                               </Tag>
                             ) : null}
+                            {ticket.comments?.length ? (
+                              <Tag icon={<CommentOutlined />}>{ticket.comments.length}</Tag>
+                            ) : null}
                             {visibleLinks(ticket).length ? (
                               <Tag color="purple">
                                 {visibleLinks(ticket).length} linked
@@ -500,8 +514,8 @@ export default function TicketDashboardPage() {
                     Start agent
                   </Button>
                   <Text type="secondary" style={{ display: "block", marginTop: 8 }}>
-                    Opens the agent dashboard, which must be running on this computer. Images
-                    are not included.
+                    Opens the agent dashboard. The agent writes its status, cost and links in the
+                    comments below. Images are not included.
                   </Text>
                 </div>
               ) : null}
@@ -703,6 +717,15 @@ export default function TicketDashboardPage() {
                   </Popconfirm>
                 ) : null}
               </div>
+
+              <CommentThread
+                key={selectedTicket.id}
+                comments={selectedTicket.comments ?? []}
+                tenders={tenders}
+                placeholder="Write a comment for everyone who can see this ticket"
+                onAddComment={(body) => addComment(selectedTicket.id, body)}
+                onDeleteComment={(commentId) => deleteComment(selectedTicket.id, commentId)}
+              />
             </Space>
           ) : null}
         </Drawer>
