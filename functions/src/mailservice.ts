@@ -716,7 +716,6 @@ export const sendLendingRequestCommentEmail = onDocumentUpdated(
             await mailgun.messages.create(mailgunDomain, {
                 to: await resolveBoardRoleEmail(envName, formsRecipient.roleName, formsRecipient.fallbackEmail),
                 from: `ScrollBar Web <no-reply@${mailgunDomain}>`,
-                // The label comes from a fixed map, so no member text can reach the header.
                 subject: `New comment on equipment booking request: ${equipment}`,
                 template: formSubmissionTemplateName,
                 'h:Reply-To': 'no-reply@scrollbar.dk',
