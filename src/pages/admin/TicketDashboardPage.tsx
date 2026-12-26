@@ -75,8 +75,8 @@ const departmentLabel: Record<TicketDepartment, string> = {
   [TicketDepartment.IT]: "IT",
 };
 
-// The agent dashboard only runs on the developer's own computer until it is hosted.
-const AGENT_DASHBOARD_URL = "http://localhost:4000";
+// Where the agent dashboard is hosted. It asks for a sign-in and keeps the ticket meanwhile.
+const AGENT_DASHBOARD_URL = "https://agent-dashboard-qhk5.onrender.com";
 
 // Leaves out who submitted the ticket. After the # so the text isn't sent to or logged by a server.
 const startAgentUrl = ({ title, description }: Ticket) =>
