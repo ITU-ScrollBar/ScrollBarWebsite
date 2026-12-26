@@ -341,6 +341,7 @@ export const useShiftAvailabilityForm = () => {
       }
     }
 
+    // Active participants must be able to work at least one shift in the required number of events.
     if (isActiveParticipant) {
       const workableEventDays = groupedShifts.filter((group) =>
         group.shifts.some((shift) => normalizedAvailability[shift.id])
