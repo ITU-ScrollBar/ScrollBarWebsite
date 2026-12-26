@@ -6,6 +6,7 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { Timestamp } from 'firebase-admin/firestore';
 import { LendingEquipment, Tender, TicketDepartment } from './types/types-file';
+import { mapComments } from './forms/comments';
 
 // Initialize admin only if not already initialized by another module (prevents "already exists" errors)
 if (!admin.apps.length) {
@@ -685,6 +686,72 @@ export const sendLendingRequestApprovedEmail = onDocumentUpdated(
             return;
         } catch (err) {
             console.error('sendLendingRequestApprovedEmail error', err);
+        }
+    }
+);
+
+// Tells the board about new comments on a lending request. Comments are board-only, so the
+// lender is never a recipient.
+export const sendLendingRequestCommentEmail = onDocumentUpdated(
+    { document: 'env/{_env}/lendingRequests/{requestId}', region: 'europe-west1' },
+    async (event: any) => {
+        const envName = event.params?._env;
+        const requestId = event.params?.requestId;
+        const before = event.data?.before?.data ? event.data.before.data() : undefined;
+        const after = event.data?.after?.data ? event.data.after.data() : undefined;
+
+        if (!before || !after) {
+            return;
+        }
+
+        // Compared by id, so status changes and deleted comments send nothing.
+        const knownIds = new Set(mapComments(before.comments).map((comment) => comment.id));
+        const newComments = mapComments(after.comments).filter((comment) => !knownIds.has(comment.id));
+        if (newComments.length === 0) {
+            return;
+        }
+
+        const equipment = lendingEquipmentLabels[after.equipment as LendingEquipment] ?? 'Other';
+        const equipmentDetails = typeof after.equipmentDetails === 'string' ? after.equipmentDetails.trim() : '';
+
+        for (const comment of newComments) {
+            try {
+                const authorRef = comment.authorUid ? db.collection('users').doc(comment.authorUid) : undefined;
+
+                await mailgun.messages.create(mailgunDomain, {
+                    to: await resolveBoardRoleEmail(envName, formsRecipient.roleName, formsRecipient.fallbackEmail),
+                    from: `ScrollBar Web <no-reply@${mailgunDomain}>`,
+                    // The label comes from a fixed map, so no member text can reach the header.
+                    subject: `New comment on equipment booking request: ${equipment}`,
+                    template: formSubmissionTemplateName,
+                    'h:Reply-To': 'no-reply@scrollbar.dk',
+                    'h:X-Mailgun-Variables': buildVariables(
+                        {
+                            heading: 'New comment on an equipment booking request',
+                            title: capFixedVariable(
+                                equipmentDetails ? `${equipment} - ${equipmentDetails}` : equipment
+                            ),
+                            details: [
+                                {
+                                    label: 'Comment by',
+                                    value: capFixedVariable(await resolveRequesterLabel(authorRef)),
+                                },
+                                {
+                                    label: 'Requested by',
+                                    value: capFixedVariable(await resolveRequesterLabel(after.createdByRef)),
+                                },
+                            ],
+                            bodyLabel: 'Comment',
+                            linkLabel: 'Open form responses',
+                            linkUrl: formResponsesUrl,
+                        },
+                        'body',
+                        comment.body
+                    ),
+                });
+            } catch (err) {
+                console.error('sendLendingRequestCommentEmail error', err, { requestId });
+            }
         }
     }
 );

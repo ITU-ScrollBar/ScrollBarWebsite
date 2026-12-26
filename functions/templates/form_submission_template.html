@@ -3,7 +3,8 @@
   form_submission_template
 
   Sent by sendLendingRequestCreatedEmail and sendAnonymousFeedbackCreatedEmail in
-  functions/src/mailservice.ts when a member submits one of the on-site forms, and by
+  functions/src/mailservice.ts when a member submits one of the on-site forms, by
+  sendLendingRequestCommentEmail when a lending request gets a new comment, and by
   sendCustomFormReminders to tenders who haven't answered a board-built form.
   This file is the source of truth. After editing, push it to Mailgun with:
 
