@@ -79,7 +79,7 @@ const departmentLabel: Record<TicketDepartment, string> = {
 };
 
 // Where the agent dashboard is hosted. It asks for a sign-in and keeps the ticket meanwhile.
-const AGENT_DASHBOARD_URL = "https://agent-dashboard-qhk5.onrender.com";
+const AGENT_DASHBOARD_URL = "https://app.bromvik.com";
 
 // Only the id: the dashboard fetches the text itself (functions/src/agentRoutes.ts), and comments on the ticket.
 const startAgentUrl = ({ id }: Ticket) => `${AGENT_DASHBOARD_URL}/new?ticket=${id}`;
