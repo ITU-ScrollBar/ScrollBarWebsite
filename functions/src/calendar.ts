@@ -2,8 +2,10 @@ import express from 'express';
 import * as admin from 'firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { createEvents, EventAttributes } from 'ics';
+import agentRoutes from './agentRoutes';
 import formsRouter from './forms';
-import { ensureBoardAccess, getTicketAccess, isDeveloper } from './httpAuth';
+import { appendComment, mapComments, removeComment, validateCommentBody } from './forms/comments';
+import { authenticateRequest, ensureBoardAccess, getTicketAccess, isDeveloper } from './httpAuth';
 import { resolveStorageBucketName } from './dataRetention/common';
 import { resolvedAtFields } from './ticketResolvedAt';
 import {
@@ -37,6 +39,8 @@ app.use((req, res, next) => {
 });
 
 app.use(formsRouter);
+// Under /calendar, because that is the path Hosting sends here (see firebase.json).
+app.use('/calendar/agent', agentRoutes);
 
 type Shift = {
   id: string;
@@ -282,6 +286,7 @@ export const listTicketsFor = async (access: 'all' | 'it') => {
         createdByRef?: admin.firestore.DocumentReference;
         assigneeUid?: string;
         linkedTicketIds?: string[];
+        comments?: unknown;
         createdAt?: admin.firestore.Timestamp;
         updatedAt?: admin.firestore.Timestamp;
       };
@@ -308,6 +313,7 @@ export const listTicketsFor = async (access: 'all' | 'it') => {
         createdByUid: data.createdByRef?.id,
         assigneeUid: data.assigneeUid,
         linkedTicketIds: data.linkedTicketIds ?? [],
+        comments: mapComments(data.comments),
         createdAtMs: data.createdAt?.toMillis(),
         updatedAtMs: data.updatedAt?.toMillis(),
       };
@@ -593,6 +599,72 @@ app.patch('/tickets/:id', async (req, res) => {
   } catch (error) {
     console.error('Ticket update error', error);
     return res.status(500).send('Unable to update ticket');
+  }
+});
+
+// The ticket, if the caller may see it. Otherwise writes the error and returns null.
+const authenticateTicketRequest = async (req: express.Request<{ id: string }>, res: express.Response) => {
+  const uid = await authenticateRequest(req as unknown as express.Request, res);
+  if (!uid) {
+    return null;
+  }
+
+  const access = await getTicketAccess(uid);
+  if (!access) {
+    res.status(403).send('Insufficient permissions');
+    return null;
+  }
+
+  const env = process.env.VITE_APP_ENV || 'dev';
+  const ticketRef = db.collection('env').doc(env).collection('tickets').doc(req.params.id);
+  const ticket = await ticketRef.get();
+  if (!ticket.exists || ticket.get('deleted') === true) {
+    res.status(404).send('Ticket not found');
+    return null;
+  }
+  if (access === 'it' && !(await isItTicket(ticketRef))) {
+    res.status(403).send('Insufficient permissions');
+    return null;
+  }
+
+  return { uid, ticketRef };
+};
+
+app.post('/tickets/:id/comments', async (req, res) => {
+  try {
+    const caller = await authenticateTicketRequest(req, res);
+    if (!caller) {
+      return;
+    }
+
+    const { body, error } = validateCommentBody(((req.body ?? {}) as { body?: unknown }).body);
+    if (!body) {
+      return res.status(400).send(error);
+    }
+
+    const { createdAt, ...comment } = await appendComment(caller.ticketRef, body, caller.uid);
+    return res.status(201).json({ ...comment, createdAtMs: createdAt.toMillis() });
+  } catch (error) {
+    console.error('Ticket comment error', error);
+    return res.status(500).send('Unable to add comment');
+  }
+});
+
+app.delete('/tickets/:id/comments/:commentId', async (req, res) => {
+  try {
+    const caller = await authenticateTicketRequest(req, res);
+    if (!caller) {
+      return;
+    }
+
+    if (!(await removeComment(caller.ticketRef, req.params.commentId, caller.uid))) {
+      return res.status(404).send('Comment not found, or not yours to delete');
+    }
+
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Ticket comment delete error', error);
+    return res.status(500).send('Unable to delete comment');
   }
 });
 

@@ -375,6 +375,7 @@ export interface Ticket {
   assigneeUid?: string;
   // Similar reports, linked both ways. May hold ids of deleted tickets.
   linkedTicketIds?: string[];
+  comments?: FormComment[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -419,6 +420,9 @@ export type LendingRequestStatus = "pending" | "approved" | "declined";
 export const LENDING_REQUIRED_APPROVALS = 2;
 
 export type LendingDecision = "approve" | "withdraw" | "decline" | "reopen";
+
+// Author of the agent dashboard's comments on tickets, in place of a uid.
+export const AGENT_AUTHOR = "agent";
 
 export interface FormComment {
   id: string;

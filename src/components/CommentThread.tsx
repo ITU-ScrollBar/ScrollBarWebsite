@@ -1,29 +1,43 @@
 import { useState } from "react";
 import { App as AntdApp, Button, Empty, Input, List, Popconfirm, Space, Typography } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
-import { UserAvatar } from "../../../../components/UserAvatar";
-import { useAuth } from "../../../../contexts/AuthContext";
-import { FormComment } from "../../../../types/types-file";
-import { formatFormDateTime } from "../../../../utils/formResponses";
-import { TenderLookup, tenderName } from "../types";
+import { UserAvatar } from "./UserAvatar";
+import { useAuth } from "../contexts/AuthContext";
+import { AGENT_AUTHOR, FormComment } from "../types/types-file";
+import { formatFormDateTime } from "../utils/formResponses";
+import { TenderLookup, tenderName } from "../utils/tenderLookup";
 
 const { TextArea } = Input;
 const { Text } = Typography;
 
-type FormCommentThreadProps = {
+type CommentThreadProps = {
   comments: FormComment[];
   tenders: TenderLookup;
+  placeholder?: string;
   onAddComment: (body: string) => Promise<void>;
   onDeleteComment: (commentId: string) => Promise<void>;
 };
 
-/** Board-only discussion thread shared by lending requests and anonymous feedback. */
-export default function FormCommentThread({
+// Shows web addresses as links. Everything else stays plain text.
+const withLinks = (text: string) =>
+  text.split(/(https?:\/\/\S*[^\s.,;:!?)])/).map((part, index) =>
+    index % 2 ? (
+      <Typography.Link key={index} href={part} target="_blank" rel="noreferrer">
+        {part}
+      </Typography.Link>
+    ) : (
+      part
+    )
+  );
+
+/** Discussion thread shared by tickets, lending requests and anonymous feedback. */
+export default function CommentThread({
   comments,
   tenders,
+  placeholder = "Write a comment for the rest of the board",
   onAddComment,
   onDeleteComment,
-}: FormCommentThreadProps) {
+}: CommentThreadProps) {
   const { message } = AntdApp.useApp();
   const { currentUser } = useAuth();
   const [draft, setDraft] = useState("");
@@ -112,13 +126,17 @@ export default function FormCommentThread({
                   avatar={author ? <UserAvatar user={author} size={32} /> : undefined}
                   title={
                     <Space size={8} wrap>
-                      <Text strong>{tenderName(tenders, comment.authorUid)}</Text>
+                      <Text strong>
+                        {comment.authorUid === AGENT_AUTHOR
+                          ? "AI agent"
+                          : tenderName(tenders, comment.authorUid)}
+                      </Text>
                       <Text type="secondary">{formatFormDateTime(comment.createdAt)}</Text>
                     </Space>
                   }
                   description={
-                    <span style={{ whiteSpace: "pre-wrap", color: "rgba(0, 0, 0, 0.88)" }}>
-                      {comment.body}
+                    <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "rgba(0, 0, 0, 0.88)" }}>
+                      {withLinks(comment.body)}
                     </span>
                   }
                 />
@@ -132,7 +150,7 @@ export default function FormCommentThread({
         rows={3}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        placeholder="Write a comment for the rest of the board"
+        placeholder={placeholder}
         maxLength={1500}
         showCount
         style={{ marginTop: 12 }}

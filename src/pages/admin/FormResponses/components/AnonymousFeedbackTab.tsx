@@ -17,8 +17,8 @@ import { CommentOutlined } from "@ant-design/icons";
 import { Loading } from "../../../../components/Loading";
 import useAnonymousFeedback from "../../../../hooks/useAnonymousFeedback";
 import { formatFormDateTime } from "../../../../utils/formResponses";
-import { TenderLookup } from "../types";
-import FormCommentThread from "./FormCommentThread";
+import { TenderLookup } from "../../../../utils/tenderLookup";
+import CommentThread from "../../../../components/CommentThread";
 
 const { Paragraph, Text } = Typography;
 
@@ -160,7 +160,7 @@ export default function AnonymousFeedbackTab({ tenders }: AnonymousFeedbackTabPr
               </Button>
             </Popconfirm>
 
-            <FormCommentThread
+            <CommentThread
               comments={selectedFeedback.comments}
               tenders={tenders}
               onAddComment={(body) => addComment(selectedFeedback.id, body)}

@@ -5,7 +5,7 @@ import { useTenderContext } from "../../contexts/TenderContext";
 import { Tender } from "../../types/types-file";
 import AnonymousFeedbackTab from "./FormResponses/components/AnonymousFeedbackTab";
 import LendingRequestsTab from "./FormResponses/components/LendingRequestsTab";
-import { TenderLookup } from "./FormResponses/types";
+import { TenderLookup } from "../../utils/tenderLookup";
 
 const { Title, Text } = Typography;
 

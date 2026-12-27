@@ -19,8 +19,8 @@ import {
   lendingStatusColors,
   lendingStatusLabels,
 } from "../../../../utils/formResponses";
-import { TenderLookup, tenderName } from "../types";
-import FormCommentThread from "./FormCommentThread";
+import { TenderLookup, tenderName } from "../../../../utils/tenderLookup";
+import CommentThread from "../../../../components/CommentThread";
 
 const { Text } = Typography;
 
@@ -221,7 +221,7 @@ export default function LendingRequestDetails({
         </Popconfirm>
       </Space>
 
-      <FormCommentThread
+      <CommentThread
         comments={request.comments}
         tenders={tenders}
         onAddComment={onAddComment}

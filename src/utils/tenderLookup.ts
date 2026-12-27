@@ -1,4 +1,4 @@
-import { Tender } from "../../../types/types-file";
+import { Tender } from "../types/types-file";
 
 /**
  * Form responses only carry uids, so names are resolved from the users streamed by
