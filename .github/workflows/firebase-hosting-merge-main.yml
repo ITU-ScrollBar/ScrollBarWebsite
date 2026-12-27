@@ -132,6 +132,7 @@ jobs:
           cat > .env <<'EOF'
           MAILGUN_API_KEY=${{ secrets.MAILGUN_API_KEY }}
           MAILGUN_DOMAIN=${{ secrets.MAILGUN_DOMAIN }}
+          AGENT_TICKET_SECRET=${{ secrets.AGENT_TICKET_SECRET }}
           VITE_APP_ENV=${{ github.ref_name == 'main' && 'prod' || 'dev' }}
           EOF
 
