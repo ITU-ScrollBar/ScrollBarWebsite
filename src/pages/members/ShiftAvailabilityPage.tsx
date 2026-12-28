@@ -33,6 +33,7 @@ export default function ShiftAvailabilityPage() {
     availablePeriods,
     selectedPeriod,
     groupedShifts,
+    requiredEventDays,
     mandatoryEventIds,
     isAnchor,
     isCurrentlyPassive,
@@ -137,8 +138,8 @@ export default function ShiftAvailabilityPage() {
                 hasSubmitted && submittedAt
                   ? `Latest submission saved at ${submittedAt.toLocaleString()}.`
                   : includesShiftStatusQuestions
-                    ? "Choose your semester status first. If active, complete anchor intent and event availability."
-                    : "Answer event availability for each event below."
+                    ? `Choose your semester status first. If active, complete anchor intent and event availability. Active members must be able to work at least ${requiredEventDays} event day(s).`
+                    : `Answer event availability for each event below. You must be able to work at least ${requiredEventDays} event day(s).`
               }
             />
 

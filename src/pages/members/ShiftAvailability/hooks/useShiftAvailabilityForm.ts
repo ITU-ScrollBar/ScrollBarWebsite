@@ -13,6 +13,8 @@ import {
 } from "../../../../types/types-file";
 import { filterOpenPeriodsForUser, resolveSurveyType } from "../../../../firebase/api/shiftPlanning";
 
+const MIN_EVENT_DAYS = 4;
+
 export const useShiftAvailabilityForm = () => {
   const { currentUser } = useAuth();
   const { shiftState } = useShiftContext();
@@ -148,6 +150,9 @@ export const useShiftAvailabilityForm = () => {
       }))
       .sort((a, b) => (a.event?.start?.getTime() ?? 0) - (b.event?.start?.getTime() ?? 0));
   }, [eventsById, periodShifts]);
+
+  // Capped so that periods with fewer events can still be submitted.
+  const requiredEventDays = Math.min(MIN_EVENT_DAYS, groupedShifts.length);
 
   const mandatoryEventIds = useMemo(
     () => new Set(selectedPeriod?.mandatoryEventIds ?? []),
@@ -336,6 +341,19 @@ export const useShiftAvailabilityForm = () => {
       }
     }
 
+    // Active participants must be able to work at least one shift in the required number of events.
+    if (isActiveParticipant) {
+      const workableEventDays = groupedShifts.filter((group) =>
+        group.shifts.some((shift) => normalizedAvailability[shift.id])
+      ).length;
+      if (workableEventDays < requiredEventDays) {
+        message.error(
+          `Please choose at least ${requiredEventDays} event day(s) you can work before submitting.`
+        );
+        return;
+      }
+    }
+
     const anchorEnabled =
       includesShiftStatusQuestions && participationStatus === "active" && wantsAnchor === true;
 
@@ -419,6 +437,7 @@ export const useShiftAvailabilityForm = () => {
     availablePeriods,
     selectedPeriod,
     groupedShifts,
+    requiredEventDays,
     mandatoryEventIds,
     isAnchor,
     isCurrentlyPassive,
